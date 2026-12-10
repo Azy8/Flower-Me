@@ -1,5 +1,6 @@
 {
   "hosting": {
+    "site": "flower-me",
     "public": "out",
     "cleanUrls": true,
     "trailingSlash": false,
