@@ -1,0 +1,52 @@
+# Keeps the free-plan Supabase project awake: Supabase pauses projects with no activity for 7 days.
+# Every 3 days this makes one small read (the public shop row) through the REST API.
+#
+# Needs two repository secrets (GitHub → Settings → Secrets and variables → Actions):
+#   SUPABASE_URL              = same value as NEXT_PUBLIC_SUPABASE_URL in .env.local
+#   SUPABASE_PUBLISHABLE_KEY  = same value as NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY in .env.local
+# SECURITY: use only the PUBLIC publishable key here. Never store the service_role / secret key.
+#
+# Note: GitHub turns scheduled workflows off after 60 days without any commit in the repository
+# (it emails a warning first). Pushing any commit, or re-enabling it in the Actions tab, restarts it.
+name: Supabase keep-alive
+
+on:
+  schedule:
+    - cron: "17 2 */3 * *" # every 3 days at 02:17 UTC (09:17 Laos)
+  workflow_dispatch: # "Run workflow" button for a manual test
+
+# The job only calls Supabase; it needs no access to the repository.
+permissions: {}
+
+concurrency:
+  group: supabase-keepalive
+  cancel-in-progress: false
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Query Supabase
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "${SUPABASE_URL}" ] || [ -z "${SUPABASE_KEY}" ]; then
+            echo "::error::Missing secrets SUPABASE_URL / SUPABASE_PUBLISHABLE_KEY (Settings → Secrets and variables → Actions)"
+            exit 1
+          fi
+          # https only, so the key is never sent in clear text.
+          case "${SUPABASE_URL}" in https://*) ;; *) echo "::error::SUPABASE_URL must start with https://"; exit 1 ;; esac
+
+          # Retries cover a short network blip or a project that is waking up.
+          status=$(curl -sS -o /dev/null -w '%{http_code}' \
+            --retry 3 --retry-delay 15 --retry-all-errors --max-time 30 \
+            -H "apikey: ${SUPABASE_KEY}" \
+            "${SUPABASE_URL%/}/rest/v1/shop?select=id&limit=1")
+          echo "Supabase answered HTTP ${status}"
+          if [ "${status}" != "200" ]; then
+            echo "::error::Supabase did not answer 200 (got ${status}). Check the secrets, or whether the project is paused."
+            exit 1
+          fi
