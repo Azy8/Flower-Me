@@ -12,10 +12,11 @@ import { Icon } from "@/components/icons";
 import { Loading } from "@/components/Loading";
 import { ProductImage } from "@/components/store/ProductImage";
 import { errorMessage } from "@/lib/api";
-import { cx, kip } from "@/lib/format";
+import { AVAILABILITY_LABEL, cx, kip } from "@/lib/format";
 import { useCategories } from "@/lib/query/products";
-import { useProductOptions, useSaleMutations, useSales, useSalesSummary, type ProductOption } from "@/lib/query/sales";
+import { useProductOptions, useSaleMutations, useSales, useSalesSummary, useSetAvailability, type ProductOption } from "@/lib/query/sales";
 import { CheckoutSchema, CustomItemSchema, todayIso, type CartLineValue, type CustomItemOutput } from "@/lib/schemas";
+import type { Availability } from "@/lib/types";
 import { useDebounced } from "@/lib/use-debounced";
 
 /**
@@ -137,16 +138,13 @@ function Pos({ cart, setCart }: { cart: Line[]; setCart: (f: (c: Line[]) => Line
           {products.map((p) => {
             const n = inCart(p.id);
             return (
-              <li key={p.id}>
+              // Card = "add to cart" button + a separate status switch (a button can't contain buttons).
+              <li key={p.id} className={cx("flex flex-col overflow-hidden rounded-2xl border-2 bg-white", n ? "border-adm" : "border-adm-line")}>
                 <button
                   type="button"
                   onClick={() => add(p)}
                   aria-label={`ເພີ່ມ ${p.name} ${kip(p.price)}${n ? ` (ໃນຕະກ້າ ${n})` : ""}`}
-                  className={cx(
-                    "group flex w-full cursor-pointer flex-col overflow-hidden rounded-2xl border-2 bg-white text-left transition-transform active:scale-[0.97]",
-                    n ? "border-adm" : "border-adm-line",
-                    !p.visible && "opacity-70",
-                  )}
+                  className={cx("group flex w-full cursor-pointer flex-col text-left transition-transform active:scale-[0.97]", !p.visible && "opacity-70")}
                 >
                   <span className="relative block aspect-square w-full bg-[#F4EEF0]">
                     <ProductImage product={p} />
@@ -158,6 +156,7 @@ function Pos({ cart, setCart }: { cart: Line[]; setCart: (f: (c: Line[]) => Line
                     <span className="mt-0.5 text-[13px] font-bold text-adm-ink">{kip(p.price)}</span>
                   </span>
                 </button>
+                <AvailabilitySwitch product={p} />
               </li>
             );
           })}
@@ -194,6 +193,33 @@ function Pos({ cart, setCart }: { cart: Line[]; setCart: (f: (c: Line[]) => Line
         />
       )}
     </main>
+  );
+}
+
+/**
+ * ອໍເດີ / ພ້ອມສົ່ງ switch under each product (what customers see on the storefront).
+ * Tapping the active one clears it (badge hidden on the storefront).
+ */
+function AvailabilitySwitch({ product: p }: { product: ProductOption }) {
+  const set = useSetAvailability();
+  const opts: [Availability, string][] = [["ORDER", "bg-[#E0961F] text-white"], ["READY", "bg-[#1E9E5A] text-white"]];
+  return (
+    <div role="group" aria-label={`ສະຖານະ ${p.name}`} className="mt-auto flex gap-1 border-t border-adm-line p-1">
+      {opts.map(([v, on]) => {
+        const active = p.availability === v;
+        return (
+          <button
+            key={v}
+            type="button"
+            aria-pressed={active}
+            onClick={() => set.mutate({ id: p.id, availability: active ? null : v })}
+            className={cx("min-h-9 flex-1 cursor-pointer rounded-lg px-0.5 text-[11px] font-bold transition-colors", active ? on : "bg-[#F4EEF0] text-[#6E6268]")}
+          >
+            {AVAILABILITY_LABEL[v]}
+          </button>
+        );
+      })}
+    </div>
   );
 }
 

@@ -4,7 +4,8 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { ApiError, unwrap } from "@/lib/api";
 import type { CheckoutOutput, PurchaseOutput } from "@/lib/schemas";
 import { db, fileUrl } from "@/lib/supabase";
-import type { Purchase, Sale, SalesSummary } from "@/lib/types";
+import { invalidateStorefront } from "@/lib/store";
+import type { Availability, Purchase, Sale, SalesSummary } from "@/lib/types";
 import { qk, type RangeFilters } from "./keys";
 import { likePattern, paged } from "./page";
 
@@ -46,7 +47,16 @@ export const useSalesSummary = (from: string, to: string) =>
     placeholderData: keepPreviousData,
   });
 
-export type ProductOption = { id: number; name: string; price: number; cost: number | null; categoryId: number | null; visible: boolean; images: string[] };
+export type ProductOption = {
+  id: number;
+  name: string;
+  price: number;
+  cost: number | null;
+  categoryId: number | null;
+  visible: boolean;
+  availability: Availability | null;
+  images: string[];
+};
 type OptionRow = Omit<ProductOption, "cost"> & { costRow: { cost: number } | null };
 
 /** Every product (hidden ones too: they can still be sold) with photo, price and cost, for the POS grid. */
@@ -57,7 +67,7 @@ export const useProductOptions = () =>
       const rows = unwrap(
         await db()
           .from("products")
-          .select("id,name,price,categoryId:category_id,visible,images,costRow:product_costs(cost)")
+          .select("id,name,price,categoryId:category_id,visible,availability,images,costRow:product_costs(cost)")
           .order("sort")
           .order("id", { ascending: false })
           .limit(1000),
@@ -98,6 +108,29 @@ export function useSaleMutations() {
       onSuccess: () => invalidate(),
     }),
   };
+}
+
+/**
+ * Switch a product between "made to order" / "ready" (or clear it) from the POS grid.
+ * Optimistic: the button changes at once and rolls back if the save fails.
+ */
+export function useSetAvailability() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, availability }: { id: number; availability: Availability | null }) =>
+      one(unwrap(await db().from("products").update({ availability }).eq("id", id).select("id"))),
+    onMutate: async ({ id, availability }) => {
+      await qc.cancelQueries({ queryKey: qk.sales.productOptions });
+      const prev = qc.getQueryData<ProductOption[]>(qk.sales.productOptions);
+      qc.setQueryData<ProductOption[]>(qk.sales.productOptions, (list) => list?.map((p) => (p.id === id ? { ...p, availability } : p)));
+      return { prev };
+    },
+    onError: (_e, _v, ctx) => qc.setQueryData(qk.sales.productOptions, ctx?.prev),
+    onSettled: () => {
+      invalidateStorefront(); // customers see the new badge on their next page load
+      return Promise.all([qc.invalidateQueries({ queryKey: qk.sales.productOptions }), qc.invalidateQueries({ queryKey: qk.products.all })]);
+    },
+  });
 }
 
 /* ---------------- Purchases ---------------- */
