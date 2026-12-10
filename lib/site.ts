@@ -5,5 +5,13 @@
 export const productPath = (id: number) => `/p?id=${id}`;
 export const cardPath = (token: string) => `/c?t=${encodeURIComponent(token)}`;
 
-/** Absolute URL (for chat messages and QR codes). Uses the address the site is opened on. */
-export const siteUrl = (path: string) => `${typeof window === "undefined" ? process.env.NEXT_PUBLIC_SITE_URL ?? "" : window.location.origin}${path}`;
+/**
+ * Public address for links that leave the site (QR codes, chat messages).
+ * NEXT_PUBLIC_SITE_URL (.env.production) pins it, e.g. to the firebaseapp.com domain that opens on
+ * every phone network, whichever address the admin happens to be opened on. Unset (local dev) =
+ * the address the site is opened on.
+ */
+const PUBLIC_ORIGIN = (process.env.NEXT_PUBLIC_SITE_URL ?? "").replace(/\/+$/, "");
+
+/** Absolute URL (for chat messages and QR codes). */
+export const siteUrl = (path: string) => `${PUBLIC_ORIGIN || (typeof window === "undefined" ? "" : window.location.origin)}${path}`;
