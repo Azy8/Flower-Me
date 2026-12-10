@@ -1,0 +1,314 @@
+@import "tailwindcss";
+
+/*
+ * Design tokens.
+ * Storefront: --t-* variables are set per shop from lib/themes.ts (themeVars).
+ * Admin:      --a-*  variables are set from the owner's admin color (adminVars).
+ * Platform pages (landing / signup / login) use the fixed --p-* palette.
+ */
+:root {
+  --p-bg: #f5f4f0;
+  --p-ink: #1f2a2e;
+  --p-muted: #5c6970;
+  --p-brand: #0f6b5c;
+  --p-brand-soft: #e3f1ee;
+  --p-line: #e1ded6;
+  --p-field: #cfcbc0;
+}
+
+@theme inline {
+  --font-sans: var(--font-inter), var(--font-lao), system-ui, sans-serif;
+  --font-head: var(--t-head);
+
+  --color-bg: var(--t-bg);
+  --color-ink: var(--t-ink);
+  --color-muted: var(--t-muted);
+  --color-accent: var(--t-accent);
+  --color-on-accent: var(--t-on-accent);
+  --color-accent-text: var(--t-accent-text);
+  --color-card: var(--t-card);
+  --color-line: var(--t-line);
+  --color-on-hero: var(--t-on-hero);
+  --color-art: var(--t-art);
+  --radius-shop: var(--t-radius);
+
+  --color-adm: var(--a);
+  --color-adm-soft: var(--a-soft);
+  --color-adm-ink: var(--a-ink);
+  --color-adm-bg: var(--a-bg);
+  --color-adm-line: var(--a-line);
+
+  --color-p-bg: var(--p-bg);
+  --color-p-ink: var(--p-ink);
+  --color-p-muted: var(--p-muted);
+  --color-p-brand: var(--p-brand);
+  --color-p-brand-soft: var(--p-brand-soft);
+  --color-p-line: var(--p-line);
+  --color-p-field: var(--p-field);
+}
+
+/* Hero may be a gradient, so it needs the `background` shorthand. */
+@utility bg-hero {
+  background: var(--t-hero);
+}
+
+@layer base {
+  /* In-page links (#list, #contact) glide instead of jumping. */
+  html {
+    scroll-behavior: smooth;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+  }
+  body {
+    @apply bg-p-bg font-sans text-p-ink antialiased;
+  }
+  a:focus-visible,
+  button:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
+    outline: 3px solid var(--a, var(--p-brand));
+    outline-offset: 3px;
+  }
+
+  /*
+   * Rounded dropdown list for every <select> (customizable select, Chrome/Edge 135+).
+   * Browsers without support keep their native popup, so nothing breaks there.
+   * Colors follow whichever palette is in scope: shop theme (--t-*) → admin color (--a*) → platform (--p-*).
+   */
+  @supports (appearance: base-select) {
+    select,
+    ::picker(select) {
+      appearance: base-select;
+    }
+    select {
+      --sel-accent: var(--t-accent, var(--a, var(--p-brand)));
+      --sel-line: var(--t-line, var(--a-line, var(--p-line)));
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      cursor: pointer;
+    }
+    select::picker-icon {
+      transition: rotate 0.2s;
+    }
+    select:open::picker-icon {
+      rotate: 180deg;
+    }
+    ::picker(select) {
+      margin-block: 6px;
+      padding: 6px;
+      border: 2px solid var(--sel-line);
+      border-radius: 18px;
+      background-color: inherit; /* same surface as the select itself */
+      box-shadow: 0 10px 28px rgb(0 0 0 / 0.14);
+    }
+    option {
+      min-height: 44px; /* comfortable tap target */
+      padding: 8px 14px;
+      border-radius: 12px;
+      cursor: pointer;
+    }
+    option::checkmark {
+      display: none; /* the tinted row already marks the choice */
+    }
+    option:hover,
+    option:focus-visible {
+      background: color-mix(in oklab, var(--sel-accent) 10%, transparent);
+      outline: none;
+    }
+    option:checked {
+      background: color-mix(in oklab, var(--sel-accent) 18%, transparent);
+      font-weight: 700;
+    }
+  }
+}
+
+/*
+ * Hover lift for cards and pager buttons (admin + storefront): rises a little with a soft shadow.
+ * Disabled buttons don't move; reduced motion keeps only the shadow.
+ */
+@utility lift {
+  transition: translate 0.25s ease, box-shadow 0.25s ease, border-color 0.25s ease;
+  &:not(:disabled):hover {
+    translate: 0 -3px;
+    box-shadow: 0 10px 24px rgb(0 0 0 / 0.1);
+  }
+  &:not(:disabled):active {
+    translate: 0 -1px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    &:not(:disabled):hover {
+      translate: none;
+    }
+  }
+}
+
+/* Admin form controls */
+@utility field {
+  @apply min-h-[50px] w-full rounded-xl border-2 border-adm-line bg-white px-3.5 text-base text-[#2B2226] placeholder:text-[#8A7E84];
+}
+@utility label {
+  @apply text-[13px] font-bold;
+}
+@utility hint {
+  @apply text-xs leading-relaxed text-[#6E6268];
+}
+@utility panel {
+  @apply flex flex-col gap-3 rounded-[18px] border border-adm-line bg-white p-3.5;
+}
+@utility btn {
+  @apply inline-flex min-h-[50px] cursor-pointer items-center justify-center gap-2 rounded-full px-5 font-bold disabled:cursor-not-allowed disabled:opacity-50;
+}
+@utility btn-primary {
+  @apply btn bg-adm text-white;
+}
+@utility btn-outline {
+  @apply btn border-2 border-[#2B2226] bg-white font-semibold text-[#2B2226];
+}
+/* Platform form controls */
+@utility p-input {
+  @apply h-[52px] w-full rounded-xl border-2 border-p-field bg-white px-3.5 text-[17px] text-p-ink;
+}
+
+/* ---------------- Greeting card (QR page, from the flower-card app) ---------------- */
+@theme inline {
+  --color-blush-50: #fdf4fb;
+  --color-blush-100: #f9e4f4;
+  --color-blush-200: #f3cdea;
+  --color-blush-300: #eaa9da;
+  --color-blush-400: #de7fc6;
+  --color-blush-500: #c85aa9;
+  --color-plum-700: #6e4a78;
+  --color-plum-800: #4f3557;
+}
+@keyframes float-soft {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-8px); }
+}
+@keyframes pulse-hint {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 1; }
+}
+@keyframes card-pop {
+  from { transform: translateY(24px) scale(0.94); opacity: 0; }
+}
+@keyframes fade-in {
+  from { opacity: 0; }
+}
+@keyframes eq {
+  0%, 100% { height: 4px; }
+  50% { height: 12px; }
+}
+.animate-float-soft { animation: float-soft 3.2s ease-in-out infinite; }
+.animate-pulse-hint { animation: pulse-hint 2s ease-in-out infinite; }
+.animate-card-pop { animation: card-pop 0.55s cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
+.animate-fade-in { animation: fade-in 0.35s ease-out both; }
+.animate-eq { animation: eq 0.8s ease-in-out infinite; }
+/* Photo carousel: hide the scrollbar but keep swiping. */
+.no-scrollbar { scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
+@media (prefers-reduced-motion: reduce) {
+  .animate-float-soft, .animate-pulse-hint, .animate-card-pop, .animate-fade-in, .animate-eq { animation: none; }
+}
+
+/* Lock page scroll while a modal <dialog> (product detail) is open. */
+html:has(dialog[open]) {
+  overflow: hidden;
+}
+
+/* Admin hue slider: rainbow track (set inline), large white thumb for touch. */
+.hue-slider {
+  appearance: none;
+  height: 16px;
+  width: 100%;
+  border-radius: 999px;
+  cursor: pointer;
+}
+.hue-slider::-webkit-slider-thumb {
+  appearance: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: #fff;
+  border: 4px solid var(--a);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+}
+.hue-slider::-moz-range-thumb {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #fff;
+  border: 4px solid var(--a);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+}
+
+@keyframes bloom {
+  0%, 100% { transform: scale(0.7); opacity: 0.5; }
+  50% { transform: scale(1.15) rotate(12deg); opacity: 1; }
+}
+@utility animate-bloom {
+  animation: bloom 1.2s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .animate-bloom { animation: none; }
+}
+
+/* Featured strip: seamless auto-scroll, paused on hover/focus, off for reduced motion. */
+@keyframes marquee {
+  to {
+    transform: translateX(-50%);
+  }
+}
+.marquee-track {
+  animation: marquee 42s linear infinite;
+}
+.marquee:hover .marquee-track,
+.marquee:focus-within .marquee-track {
+  animation-play-state: paused;
+}
+@media (prefers-reduced-motion: reduce) {
+  .marquee-track {
+    animation: none;
+  }
+  .marquee {
+    overflow-x: auto;
+  }
+  /* Not moving → the repeats are pointless: show each product once. */
+  .marquee-copy {
+    display: none;
+  }
+}
+
+/* Skeleton placeholder (admin lists): soft base + a light band sweeping across. Static for reduced motion. */
+@keyframes skeleton-shimmer {
+  to {
+    background-position: -200% 0;
+  }
+}
+.skeleton {
+  background: linear-gradient(90deg, var(--a-soft, #f4eef0) 25%, color-mix(in oklab, var(--a-soft, #f4eef0) 40%, white) 50%, var(--a-soft, #f4eef0) 75%);
+  background-size: 200% 100%;
+  animation: skeleton-shimmer 1.3s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .skeleton {
+    animation: none;
+  }
+}
+
+/* Storefront skeleton: follows the shop theme's art color when inside a storefront, neutral otherwise. */
+.shop-skeleton {
+  --sk: var(--t-art, #efe7de);
+  background: linear-gradient(90deg, var(--sk) 25%, color-mix(in oklab, var(--sk) 45%, white) 50%, var(--sk) 75%);
+  background-size: 200% 100%;
+  animation: skeleton-shimmer 1.3s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .shop-skeleton {
+    animation: none;
+  }
+}

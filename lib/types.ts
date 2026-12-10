@@ -1,0 +1,126 @@
+import type { AdminColorKey, ThemeKey } from "./themes";
+
+// App data shapes (built from Supabase rows in lib/query/* and lib/store.ts).
+
+export type ProductTag = "BESTSELLER" | "NEW" | "RECOMMENDED" | "PROMOTION";
+
+export type Category = { id: number; name: string };
+
+export type Product = {
+  id: number;
+  name: string;
+  price: number;
+  tag: ProductTag | null;
+  description: string | null;
+  size: string | null;
+  prepTime: string | null;
+  categoryId: number | null;
+  images: string[];
+};
+
+export type Contacts = {
+  whatsapp: string | null;
+  phone: string | null;
+  lineId: string | null;
+  messenger: string | null;
+  tiktok: string | null;
+  address: string | null;
+  hours: string | null;
+  /** Google Maps link */
+  mapUrl: string | null;
+};
+
+export type ShopInfo = Contacts & {
+  name: string;
+  tagline: string | null;
+  headline: string | null;
+  theme: ThemeKey;
+  /** Uploaded logo (header + browser tab icon); null = default leaf icon */
+  logoUrl: string | null;
+};
+
+/** Storefront data (lib/store.ts) */
+export type PublicShop = ShopInfo & { categories: Category[]; products: Product[] };
+
+export type ShopSettings = ShopInfo & { adminColor: AdminColorKey; adminHue: number | null };
+export type Me = { email: string; shop: ShopSettings };
+/** cost = owner's cost price (admin-only table product_costs); null = not entered yet. */
+export type AdminProduct = Product & { visible: boolean; cost: number | null };
+export type AdminCategory = Category & { sort: number; productCount: number };
+
+/* ---------------- Greeting cards & song library ---------------- */
+
+export type Song = {
+  id: number;
+  title: string;
+  url: string;
+  duration: number | null;
+  startSec: number;
+  endSec: number | null;
+  cardCount: number;
+};
+
+export type Card = {
+  id: number;
+  token: string;
+  title: string;
+  message: string;
+  caption: string | null;
+  eventDate: string | null; // ISO
+  enabled: boolean;
+  songId: number | null;
+  songStart: number | null;
+  songEnd: number | null;
+  createdAt: string;
+  images: string[];
+};
+
+/** Card page data (get_card() in supabase/schema.sql) */
+export type PublicCard = {
+  title: string;
+  message: string;
+  caption: string | null;
+  date: string;
+  images: string[];
+  song: { title: string; url: string; start: number; end: number | null } | null;
+  shop: { name: string; phone: string | null };
+};
+
+/* ---------------- Sales & costs (owner only) ---------------- */
+
+/** One line in the sales log. Name/price/cost are copied at sale time. */
+export type Sale = {
+  id: number;
+  soldOn: string; // YYYY-MM-DD
+  productId: number | null;
+  item: string;
+  qty: number;
+  unitPrice: number;
+  unitCost: number | null;
+  note: string | null;
+};
+
+/** A material purchase (history only, no stock). Unit cost = total / qty. */
+export type Purchase = {
+  id: number;
+  boughtOn: string; // YYYY-MM-DD
+  item: string;
+  qty: number;
+  unit: string | null;
+  total: number;
+  note: string | null;
+};
+
+/** sales_summary() for a date range. */
+export type SalesSummary = { count: number; qty: number; revenue: number; cost: number; noCost: number; purchases: number };
+
+/* ---------------- Admin API envelopes ---------------- */
+
+/** Paginated list response (backend/src/lib/pagination.ts → toPage). */
+export type Page<T> = { items: T[]; total: number; page: number; pageSize: number; pages: number };
+
+/** admin_stats() — counts for tab badges and summary tiles. */
+export type Stats = { products: number; visibleProducts: number; categories: number; cards: number; enabledCards: number; songs: number };
+
+/** every song, for the card form's dropdown. */
+export type SongOption = Pick<Song, "id" | "title" | "url" | "startSec" | "endSec">;

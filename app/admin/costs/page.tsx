@@ -1,0 +1,206 @@
+"use client";
+
+import { zodResolver } from "@hookform/resolvers/zod";
+import { useState } from "react";
+import { useForm, useWatch } from "react-hook-form";
+import { ConfirmDialog } from "@/components/admin/ConfirmDialog";
+import { Field, FormError, LoadError } from "@/components/admin/form";
+import { Pager } from "@/components/admin/Pager";
+import { fmtDay, presetRange, RangePicker, type Range } from "@/components/admin/RangePicker";
+import { Icon } from "@/components/icons";
+import { Loading } from "@/components/Loading";
+import { cx, kip } from "@/lib/format";
+import { perUnit, usePurchaseMutations, usePurchases, usePurchaseTotal } from "@/lib/query/sales";
+import { purchaseDefaults, PurchaseSchema, type PurchaseOutput } from "@/lib/schemas";
+import type { Purchase } from "@/lib/types";
+import { useDebounced } from "@/lib/use-debounced";
+
+/**
+ * Material purchase history (flowers, paper, ribbon…): what was bought, how many, for how much,
+ * and what one unit costs. History only: nothing is deducted from stock. The owner uses it to
+ * work out each product's cost price, then types that into the product form.
+ */
+export default function CostsPage() {
+  const [range, setRange] = useState<Range>(() => presetRange("month"));
+  const [q, setQ] = useState("");
+  const [page, setPage] = useState(1);
+  const [editing, setEditing] = useState<Purchase | null>(null);
+  const search = useDebounced(q.trim()) || undefined;
+
+  const filters = { from: range.from, to: range.to, q: search };
+  const purchases = usePurchases({ ...filters, page });
+  const total = usePurchaseTotal(filters);
+
+  return (
+    <main className="flex flex-col gap-4 px-4 pt-4 pb-16">
+      <div>
+        <h1 className="text-[22px] font-bold">ຕົ້ນທຶນ · ຊື້ອຸປະກອນ</h1>
+        <p className="mt-0.5 text-[13px] text-[#6E6268]">ບັນທຶກວ່າຊື້ຫຍັງມາ ຈຳນວນເທົ່າໃດ ລາຄາເທົ່າໃດ ລະບົບຈະຄິດໃຫ້ວ່າຕົກອັນລະເທົ່າໃດ</p>
+      </div>
+
+      {/* key: switching between "add" and a different row to edit = fresh form with its own defaults */}
+      <PurchaseForm key={editing?.id ?? "new"} purchase={editing ?? undefined} onDone={() => setEditing(null)} />
+
+      <section className="flex flex-col gap-3">
+        <h2 className="text-lg font-bold">ປະຫວັດການຊື້</h2>
+        <RangePicker value={range} onChange={(r) => (setRange(r), setPage(1))} presets={["month", "lastMonth"]} />
+        <label className="flex h-[50px] items-center gap-2.5 rounded-[14px] border-2 border-adm-line bg-white px-3.5 text-[#6E6268]">
+          <Icon name="search" />
+          <span className="sr-only">ຄົ້ນຫາຊື່ອຸປະກອນ</span>
+          <input
+            type="search"
+            placeholder="ຄົ້ນຫາ ເຊັ່ນ ກຸຫຼາບ (ເບິ່ງລາຄາແຕ່ລະຄັ້ງ)"
+            value={q}
+            onChange={(e) => (setQ(e.target.value), setPage(1))}
+            className="h-full min-w-0 flex-1 bg-transparent text-base text-[#2B2226] outline-none"
+          />
+        </label>
+
+        <div className="flex items-baseline justify-between rounded-2xl border border-adm bg-adm px-3.5 py-3 text-white">
+          <span className="text-sm text-white/85">ລວມຈ່າຍ{search ? ` “${search}”` : ""}</span>
+          <span className="text-xl font-bold">{total.data === undefined ? "…" : kip(total.data)}</span>
+        </div>
+
+        {purchases.isPending ? (
+          <Loading />
+        ) : purchases.isError ? (
+          <LoadError onRetry={() => purchases.refetch()} />
+        ) : (
+          <>
+            <PurchaseList items={purchases.data.items} dim={purchases.isPlaceholderData} editingId={editing?.id} onEdit={(p) => (setEditing(p), window.scrollTo({ top: 0, behavior: "smooth" }))} />
+            <Pager page={purchases.data.page} pages={purchases.data.pages} setPage={setPage} />
+          </>
+        )}
+      </section>
+    </main>
+  );
+}
+
+/* ---------------- Add / edit ---------------- */
+
+function PurchaseForm({ purchase, onDone }: { purchase?: Purchase; onDone: () => void }) {
+  const { save } = usePurchaseMutations();
+  const { register, handleSubmit, reset, getValues, control, formState: { errors, isSubmitting } } = useForm({
+    resolver: zodResolver(PurchaseSchema),
+    defaultValues: purchaseDefaults(purchase),
+  });
+  const [qty, total, unit] = useWatch({ control, name: ["qty", "total", "unit"] });
+
+  const onSubmit = async (data: PurchaseOutput) => {
+    try {
+      await save.mutateAsync({ id: purchase?.id, data });
+      if (purchase) onDone();
+      else reset({ ...purchaseDefaults(), boughtOn: getValues("boughtOn") }); // keep the date for the next line of the same receipt
+    } catch {
+      // shown by <FormError error={save.error} />
+    }
+  };
+
+  // Live "price per unit" while typing.
+  const q = Number(qty);
+  const t = /^\d+$/.test(total) ? Number(total) : NaN;
+  const each = q > 0 && Number.isFinite(t) ? perUnit(t, q) : null;
+
+  return (
+    <form onSubmit={handleSubmit(onSubmit)} noValidate className={cx("panel", purchase && "border-2 border-adm")}>
+      <h2 className="text-lg font-bold">{purchase ? "ແກ້ໄຂການຊື້" : "ເພີ່ມການຊື້ອຸປະກອນ"}</h2>
+
+      <Field label="ຊື່ອຸປະກອນ" error={errors.item?.message}>
+        <input placeholder="ເຊັ່ນ ດອກກຸຫຼາບແດງ, ເຈ້ຍຫໍ່, ໂບ" className="field" aria-invalid={!!errors.item} {...register("item")} />
+      </Field>
+
+      <div className="flex gap-2.5">
+        <div className="min-w-0 flex-1">
+          <Field label="ຈຳນວນ" error={errors.qty?.message}>
+            <input inputMode="decimal" placeholder="ເຊັ່ນ 50" className="field" aria-invalid={!!errors.qty} {...register("qty")} />
+          </Field>
+        </div>
+        <div className="w-28 flex-none">
+          <Field label="ໜ່ວຍ" error={errors.unit?.message}>
+            <input placeholder="ດອກ" className="field" list="purchase-units" {...register("unit")} />
+          </Field>
+        </div>
+      </div>
+      <datalist id="purchase-units">
+        {["ດອກ", "ກ້ານ", "ມັດ", "ແຜ່ນ", "ມ້ວນ", "ແມັດ", "ອັນ", "ກິໂລ"].map((u) => <option key={u} value={u} />)}
+      </datalist>
+
+      <div className="flex gap-2.5">
+        <div className="min-w-0 flex-1">
+          <Field label="ລາຄາລວມທີ່ຈ່າຍ (₭)" error={errors.total?.message}>
+            <input inputMode="numeric" placeholder="ເຊັ່ນ 250000" className="field" aria-invalid={!!errors.total} {...register("total", { setValueAs: (v: string) => v.replace(/\D/g, "") })} />
+          </Field>
+        </div>
+        <div className="min-w-0 flex-1">
+          <Field label="ວັນທີຊື້" error={errors.boughtOn?.message}>
+            <input type="date" className="field" aria-invalid={!!errors.boughtOn} {...register("boughtOn")} />
+          </Field>
+        </div>
+      </div>
+
+      <Field label="ໝາຍເຫດ · ບໍ່ບັງຄັບ" error={errors.note?.message}>
+        <input placeholder="ເຊັ່ນ ຊື້ຈາກຕະຫຼາດເຊົ້າ" className="field" {...register("note")} />
+      </Field>
+
+      <div className="flex items-baseline justify-between rounded-xl bg-adm-soft px-3.5 py-2.5">
+        <span className="font-semibold">ຕົກ</span>
+        <span className="text-xl font-bold text-adm-ink">{each == null ? "–" : `${kip(each)} / ${unit.trim() || "ອັນ"}`}</span>
+      </div>
+
+      <FormError error={save.error} />
+      <div className="flex gap-2.5">
+        {purchase && <button type="button" onClick={onDone} className="btn-outline">ຍົກເລີກ</button>}
+        <button disabled={isSubmitting} className="btn-primary flex-1 text-[17px]">
+          {!purchase && <Icon name="plus" />}
+          {isSubmitting ? "ກຳລັງບັນທຶກ…" : purchase ? "ບັນທຶກການແກ້ໄຂ" : "ເພີ່ມ"}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+/* ---------------- History ---------------- */
+
+function PurchaseList({ items, dim, editingId, onEdit }: { items: Purchase[]; dim: boolean; editingId?: number; onEdit: (p: Purchase) => void }) {
+  const { remove } = usePurchaseMutations();
+  const [deleting, setDeleting] = useState<Purchase | null>(null);
+
+  return (
+    <>
+      <ul className={cx("overflow-hidden rounded-2xl border border-adm-line bg-white transition-opacity", dim && "opacity-50")}>
+        {items.map((p) => (
+          <li key={p.id} className={cx("flex items-start gap-2 border-b border-adm-line py-3 pr-1.5 pl-3.5 last:border-0", p.id === editingId && "bg-adm-soft")}>
+            <div className="min-w-0 flex-1">
+              <div className="font-bold">{p.item}</div>
+              <div className="text-xs text-[#6E6268]">
+                {fmtDay(p.boughtOn)} · {p.qty.toLocaleString("de-DE")} {p.unit ?? ""} · ຈ່າຍ {kip(p.total)}
+              </div>
+              {p.note && <div className="mt-0.5 text-xs text-[#6E6268] italic">{p.note}</div>}
+            </div>
+            <div className="text-right whitespace-nowrap">
+              <div className="font-bold text-adm-ink">{kip(perUnit(p.total, p.qty))}</div>
+              <div className="text-[11px] text-[#6E6268]">/ {p.unit || "ອັນ"}</div>
+            </div>
+            <button type="button" aria-label={`ແກ້ໄຂ ${p.item}`} onClick={() => onEdit(p)} className="-mt-2 grid size-11 flex-none cursor-pointer place-items-center rounded-full text-adm"><Icon name="edit" size={18} /></button>
+            <button type="button" aria-label={`ລຶບ ${p.item}`} onClick={() => setDeleting(p)} className="-mt-2 grid size-11 flex-none cursor-pointer place-items-center rounded-full text-[#B42318]"><Icon name="trash" size={18} /></button>
+          </li>
+        ))}
+        {!items.length && <li className="py-10 text-center text-[#6E6268]">ບໍ່ມີການຊື້ໃນຊ່ວງນີ້</li>}
+      </ul>
+      <FormError error={remove.error} />
+
+      {deleting && (
+        <ConfirmDialog
+          title="ລຶບລາຍການຊື້ນີ້?"
+          confirmLabel="ລຶບ"
+          tone="danger"
+          busy={remove.isPending}
+          onClose={() => setDeleting(null)}
+          onConfirm={() => remove.mutate(deleting.id, { onSettled: () => setDeleting(null) })}
+        >
+          {deleting.item} · {kip(deleting.total)} ({fmtDay(deleting.boughtOn)})
+        </ConfirmDialog>
+      )}
+    </>
+  );
+}
