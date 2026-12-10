@@ -10,11 +10,12 @@ import { Pager } from "@/components/admin/Pager";
 import { fmtDay, presetRange, RangePicker, type Range } from "@/components/admin/RangePicker";
 import { Icon } from "@/components/icons";
 import { Loading } from "@/components/Loading";
+import { AvailabilityBadge } from "@/components/store/AvailabilityBadge";
 import { ProductImage } from "@/components/store/ProductImage";
 import { errorMessage } from "@/lib/api";
 import { AVAILABILITY_LABEL, cx, kip } from "@/lib/format";
 import { useCategories } from "@/lib/query/products";
-import { useProductOptions, useSaleMutations, useSales, useSalesSummary, useSetAvailability, type ProductOption } from "@/lib/query/sales";
+import { useProductOptions, useSaleMutations, useSales, useSalesSummary, type ProductOption } from "@/lib/query/sales";
 import { CheckoutSchema, CustomItemSchema, todayIso, type CartLineValue, type CustomItemOutput } from "@/lib/schemas";
 import type { Availability } from "@/lib/types";
 import { useDebounced } from "@/lib/use-debounced";
@@ -24,7 +25,11 @@ import { useDebounced } from "@/lib/use-debounced";
  * Sales log only: no stock is deducted. Each line copies the product's name, price and cost at that moment.
  */
 type Tab = "pos" | "report";
-type Line = CartLineValue & { key: string };
+/**
+ * Cart line. Product lines also carry the product's ອໍເດີ / ພ້ອມສົ່ງ status:
+ * `was` = status when added, `availability` = what the owner picked in the cart (saved with the sale).
+ */
+type Line = CartLineValue & { key: string; was?: Availability | null; availability?: Availability | null };
 
 export default function SalePage() {
   const [tab, setTab] = useState<Tab>("pos");
@@ -76,7 +81,7 @@ function Pos({ cart, setCart }: { cart: Line[]; setCart: (f: (c: Line[]) => Line
     setCart((c) =>
       c.some((l) => l.productId === p.id)
         ? c.map((l) => (l.productId === p.id ? { ...l, qty: Math.min(9999, l.qty + 1) } : l))
-        : [...c, { key: `p${p.id}`, productId: p.id, item: p.name, qty: 1, unitPrice: p.price, unitCost: p.cost }],
+        : [...c, { key: `p${p.id}`, productId: p.id, item: p.name, qty: 1, unitPrice: p.price, unitCost: p.cost, was: p.availability, availability: p.availability }],
     );
   };
   const addCustom = (d: CustomItemOutput) => {
@@ -138,8 +143,7 @@ function Pos({ cart, setCart }: { cart: Line[]; setCart: (f: (c: Line[]) => Line
           {products.map((p) => {
             const n = inCart(p.id);
             return (
-              // Card = "add to cart" button + a separate status switch (a button can't contain buttons).
-              <li key={p.id} className={cx("flex flex-col overflow-hidden rounded-2xl border-2 bg-white", n ? "border-adm" : "border-adm-line")}>
+              <li key={p.id} className={cx("overflow-hidden rounded-2xl border-2 bg-white", n ? "border-adm" : "border-adm-line")}>
                 <button
                   type="button"
                   onClick={() => add(p)}
@@ -149,14 +153,14 @@ function Pos({ cart, setCart }: { cart: Line[]; setCart: (f: (c: Line[]) => Line
                   <span className="relative block aspect-square w-full bg-[#F4EEF0]">
                     <ProductImage product={p} />
                     {n > 0 && <span className="absolute top-1.5 right-1.5 grid min-w-7 place-items-center rounded-full bg-adm px-1.5 py-0.5 text-sm font-bold text-white shadow">{n}</span>}
-                    {!p.visible && <span className="absolute bottom-1.5 left-1.5 rounded-full bg-black/60 px-2 text-[10px] text-white">ເຊື່ອງ</span>}
+                    {!p.visible && <span className="absolute top-1.5 left-1.5 rounded-full bg-black/60 px-2 text-[10px] text-white">ເຊື່ອງ</span>}
+                    <AvailabilityBadge value={p.availability} className="absolute bottom-1.5 left-1.5 px-2 text-[10px]" />
                   </span>
                   <span className="flex flex-col px-2 pt-1.5 pb-2">
                     <span className="line-clamp-2 min-h-[2.5em] text-[13px] leading-tight font-semibold">{p.name}</span>
                     <span className="mt-0.5 text-[13px] font-bold text-adm-ink">{kip(p.price)}</span>
                   </span>
                 </button>
-                <AvailabilitySwitch product={p} />
               </li>
             );
           })}
@@ -193,33 +197,6 @@ function Pos({ cart, setCart }: { cart: Line[]; setCart: (f: (c: Line[]) => Line
         />
       )}
     </main>
-  );
-}
-
-/**
- * ອໍເດີ / ພ້ອມສົ່ງ switch under each product (what customers see on the storefront).
- * Tapping the active one clears it (badge hidden on the storefront).
- */
-function AvailabilitySwitch({ product: p }: { product: ProductOption }) {
-  const set = useSetAvailability();
-  const opts: [Availability, string][] = [["ORDER", "bg-[#E0961F] text-white"], ["READY", "bg-[#1E9E5A] text-white"]];
-  return (
-    <div role="group" aria-label={`ສະຖານະ ${p.name}`} className="mt-auto flex gap-1 border-t border-adm-line p-1">
-      {opts.map(([v, on]) => {
-        const active = p.availability === v;
-        return (
-          <button
-            key={v}
-            type="button"
-            aria-pressed={active}
-            onClick={() => set.mutate({ id: p.id, availability: active ? null : v })}
-            className={cx("min-h-9 flex-1 cursor-pointer rounded-lg px-0.5 text-[11px] font-bold transition-colors", active ? on : "bg-[#F4EEF0] text-[#6E6268]")}
-          >
-            {AVAILABILITY_LABEL[v]}
-          </button>
-        );
-      })}
-    </div>
   );
 }
 
@@ -284,7 +261,8 @@ function CartSheet({ cart, setCart, onClose, onSaved }: { cart: Line[]; setCart:
     setInvalid(null);
     const parsed = CheckoutSchema.safeParse({ lines: cart, soldOn, note }); // zod drops the UI-only `key`
     if (!parsed.success) return setInvalid(parsed.error.issues[0]?.message ?? "ກະລຸນາກວດສອບຂໍ້ມູນ");
-    checkout.mutate(parsed.data, { onSuccess: () => onSaved(`${cart.reduce((s, l) => s + l.qty, 0)} ອັນ · ${kip(total)}`) });
+    const status = cart.flatMap((l) => (l.productId != null && l.availability !== undefined && l.availability !== l.was ? [{ id: l.productId, availability: l.availability }] : []));
+    checkout.mutate({ ...parsed.data, status }, { onSuccess: () => onSaved(`${cart.reduce((s, l) => s + l.qty, 0)} ອັນ · ${kip(total)}`) });
   };
 
   return (
@@ -322,6 +300,7 @@ function CartSheet({ cart, setCart, onClose, onSaved }: { cart: Line[]; setCart:
                   <input inputMode="numeric" className="field min-h-11 text-right" value={String(l.unitPrice)} onChange={(e) => update(l.key, { unitPrice: Number(e.target.value.replace(/\D/g, "").slice(0, 10) || 0) })} />
                 </label>
               </div>
+              {l.productId != null && <StatusPicker line={l} onChange={(availability) => update(l.key, { availability })} />}
               <div className="flex justify-between text-xs text-[#6E6268]">
                 <span>{l.unitCost == null ? "ບໍ່ມີຕົ້ນທຶນ" : `ທຶນ ${kip(l.unitCost)}/ອັນ`}</span>
                 <span className="text-sm font-bold text-[#2B2226]">{kip(l.qty * l.unitPrice)}</span>
@@ -359,6 +338,37 @@ function CartSheet({ cart, setCart, onClose, onSaved }: { cart: Line[]; setCart:
         </button>
       </div>
     </dialog>
+  );
+}
+
+/**
+ * ອໍເດີ / ພ້ອມສົ່ງ for a cart line. Saved to the product (storefront badge) when the sale is saved.
+ * Tapping the active one clears it (no badge on the storefront).
+ */
+function StatusPicker({ line: l, onChange }: { line: Line; onChange: (v: Availability | null) => void }) {
+  const opts: [Availability, string][] = [["ORDER", "border-[#E0961F] bg-[#E0961F] text-white"], ["READY", "border-[#1E9E5A] bg-[#1E9E5A] text-white"]];
+  const changed = l.availability !== l.was;
+  return (
+    <div className="flex items-center gap-2">
+      <span className="text-xs text-[#6E6268]">ສະຖານະ</span>
+      <div role="group" aria-label={`ສະຖານະ ${l.item}`} className="flex flex-1 gap-1.5">
+        {opts.map(([v, on]) => {
+          const active = l.availability === v;
+          return (
+            <button
+              key={v}
+              type="button"
+              aria-pressed={active}
+              onClick={() => onChange(active ? null : v)}
+              className={cx("min-h-9 flex-1 cursor-pointer rounded-lg border-2 text-xs font-bold", active ? on : "border-adm-line bg-white text-[#6E6268]")}
+            >
+              {AVAILABILITY_LABEL[v]}
+            </button>
+          );
+        })}
+      </div>
+      {changed && <span className="text-[11px] font-semibold whitespace-nowrap text-adm">ຈະອັບເດດ</span>}
+    </div>
   );
 }
 

@@ -47,6 +47,9 @@ export const useSalesSummary = (from: string, to: string) =>
     placeholderData: keepPreviousData,
   });
 
+/** A product whose ອໍເດີ / ພ້ອມສົ່ງ status was changed in the cart. */
+export type StatusChange = { id: number; availability: Availability | null };
+
 export type ProductOption = {
   id: number;
   name: string;
@@ -80,9 +83,18 @@ export function useSaleMutations() {
   const qc = useQueryClient();
   const invalidate = () => qc.invalidateQueries({ queryKey: qk.sales.all });
   return {
-    /** One cart = one bill: every line is inserted together (single request) with the same bill id. */
+    /**
+     * One cart = one bill: every line is inserted together (single request) with the same bill id.
+     * `status` = products whose ອໍເດີ / ພ້ອມສົ່ງ was changed in the cart. They are updated FIRST:
+     * that step is idempotent, so if the sale insert then fails and the owner taps save again,
+     * nothing is recorded twice.
+     */
     checkout: useMutation({
-      mutationFn: async (d: CheckoutOutput) => {
+      mutationFn: async ({ status = [], ...d }: CheckoutOutput & { status?: StatusChange[] }) => {
+        // One request per target value (at most 3: ORDER, READY, cleared).
+        const groups = new Map<Availability | null, number[]>();
+        for (const c of status) groups.set(c.availability, [...(groups.get(c.availability) ?? []), c.id]);
+        for (const [availability, ids] of groups) unwrap(await db().from("products").update({ availability }).in("id", ids).select("id"));
         const bill = crypto.randomUUID();
         unwrap(
           await db()
@@ -101,36 +113,20 @@ export function useSaleMutations() {
             ),
         );
       },
-      onSuccess: () => invalidate(),
+      onSuccess: (_d, vars) => {
+        if (vars.status?.length) {
+          invalidateStorefront(); // customers see the new badge on their next page load
+          qc.invalidateQueries({ queryKey: qk.sales.productOptions });
+          qc.invalidateQueries({ queryKey: qk.products.all });
+        }
+        return invalidate();
+      },
     }),
     remove: useMutation({
       mutationFn: async (id: number) => one(unwrap(await db().from("sales").delete().eq("id", id).select("id"))),
       onSuccess: () => invalidate(),
     }),
   };
-}
-
-/**
- * Switch a product between "made to order" / "ready" (or clear it) from the POS grid.
- * Optimistic: the button changes at once and rolls back if the save fails.
- */
-export function useSetAvailability() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: async ({ id, availability }: { id: number; availability: Availability | null }) =>
-      one(unwrap(await db().from("products").update({ availability }).eq("id", id).select("id"))),
-    onMutate: async ({ id, availability }) => {
-      await qc.cancelQueries({ queryKey: qk.sales.productOptions });
-      const prev = qc.getQueryData<ProductOption[]>(qk.sales.productOptions);
-      qc.setQueryData<ProductOption[]>(qk.sales.productOptions, (list) => list?.map((p) => (p.id === id ? { ...p, availability } : p)));
-      return { prev };
-    },
-    onError: (_e, _v, ctx) => qc.setQueryData(qk.sales.productOptions, ctx?.prev),
-    onSettled: () => {
-      invalidateStorefront(); // customers see the new badge on their next page load
-      return Promise.all([qc.invalidateQueries({ queryKey: qk.sales.productOptions }), qc.invalidateQueries({ queryKey: qk.products.all })]);
-    },
-  });
 }
 
 /* ---------------- Purchases ---------------- */
