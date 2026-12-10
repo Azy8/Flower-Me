@@ -4,6 +4,17 @@ import QRCode from "qrcode";
 import { useEffect, useState } from "react";
 import { Icon } from "@/components/icons";
 
+const PRINT_TITLE = "ສະແກນເພື່ອເປີດກາດ";
+// The print window doesn't load the site's web fonts, so Lao text uses the fonts installed on the device.
+const PRINT_CSS = `
+  @page { margin: 0; }
+  html, body { margin: 0; }
+  body { padding: 18mm 12mm; text-align: center; color: #4A2B45;
+    font-family: "Phetsarath OT", "Saysettha OT", "Noto Sans Lao", "Leelawadee UI", "Lao UI", sans-serif; }
+  h1 { margin: 0 0 6mm; font-size: 22pt; font-weight: 700; }
+  img { display: block; width: 80mm; margin: 0 auto; }
+`;
+
 /** QR for a card link: download as PNG, print, copy or open the link. */
 export function QrPanel({ url, name }: { url: string; name: string }) {
   const [png, setPng] = useState("");
@@ -23,18 +34,30 @@ export function QrPanel({ url, name }: { url: string; name: string }) {
     setTimeout(() => setCopied(false), 1500);
   };
 
-  // Print only the QR in a blank window (no user-supplied HTML is written: just our data: URL).
+  // Print only a heading + the QR in a blank window. Built with DOM calls and fixed strings only
+  // (no user-supplied HTML is ever written), so nothing can be injected into the print window.
   const print = () => {
-    const w = window.open("", "_blank", "width=480,height=560");
+    const w = window.open("", "_blank", "width=480,height=600");
     if (!w) return;
-    const img = w.document.createElement("img");
-    img.src = png;
-    img.style.cssText = "width:80mm;display:block;margin:20mm auto";
+    const doc = w.document;
+    doc.title = PRINT_TITLE;
+    // @page margin 0 = no room for the browser's own header/footer (date, "about:blank", page number).
+    // The spacing is put back as padding on the body instead.
+    const style = doc.createElement("style");
+    style.textContent = PRINT_CSS;
+    doc.head.appendChild(style);
+
+    const title = doc.createElement("h1");
+    title.textContent = PRINT_TITLE;
+    const img = doc.createElement("img");
+    img.alt = "QR Code";
     img.onload = () => {
+      w.focus();
       w.print();
       w.close();
     };
-    w.document.body.appendChild(img);
+    img.src = png;
+    doc.body.append(title, img);
   };
 
   const btn = "inline-flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-full text-sm font-bold";
