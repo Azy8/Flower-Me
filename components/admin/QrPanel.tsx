@@ -11,7 +11,8 @@ const PRINT_CSS = `
   html, body { margin: 0; }
   body { padding: 18mm 12mm; text-align: center; color: #4A2B45;
     font-family: "Phetsarath OT", "Saysettha OT", "Noto Sans Lao", "Leelawadee UI", "Lao UI", sans-serif; }
-  h1 { margin: 0 0 6mm; font-size: 22pt; font-weight: 700; }
+  /* No gap under the heading: the QR image already has its own white quiet zone (needed for scanning). */
+  h1 { margin: 0; font-size: 22pt; font-weight: 700; line-height: 1.25; }
   img { display: block; width: 80mm; margin: 0 auto; }
 `;
 
