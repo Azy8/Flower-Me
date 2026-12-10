@@ -52,6 +52,7 @@ export const ProductSchema = z.object({
     .transform(Number),
   categoryId: z.number({ error: "ກະລຸນາເລືອກໝວດໝູ່" }).int().positive("ກະລຸນາເລືອກໝວດໝູ່"),
   tag: z.enum(["BESTSELLER", "NEW", "RECOMMENDED", "PROMOTION"]).nullable(),
+  availability: z.enum(["ORDER", "READY"]).nullable(),
   description: text(2000),
   size: text(60),
   prepTime: text(60),
@@ -68,6 +69,7 @@ export const productDefaults = (p: AdminProduct | undefined, firstCategoryId?: n
   price: p ? String(p.price) : "",
   categoryId: p?.categoryId ?? firstCategoryId ?? 0,
   tag: p?.tag ?? null,
+  availability: p?.availability ?? null,
   description: blank(p?.description),
   size: blank(p?.size),
   prepTime: blank(p?.prepTime),
@@ -76,21 +78,32 @@ export const productDefaults = (p: AdminProduct | undefined, firstCategoryId?: n
   images: p?.images ?? [],
 });
 
-/* ---------------- Sale (sales log) ---------------- */
+/* ---------------- POS checkout (one cart = one bill) ---------------- */
 
-export const SaleSchema = z.object({
+const CartLine = z.object({
   productId: z.number().int().positive().nullable(), // null = item typed by hand (custom order)
   item: required(120, "ກະລຸນາໃສ່ຊື່ສິນຄ້າ"),
-  qty: z.string().regex(/^[1-9]\d{0,3}$/, "ຈຳນວນ 1–9999").transform(Number),
-  unitPrice: kipAmount,
-  unitCost: optionalKip,
+  qty: z.number().int().min(1, "ຈຳນວນຢ່າງໜ້ອຍ 1").max(9999, "ຈຳນວນຫຼາຍເກີນໄປ"),
+  unitPrice: z.number().int().min(0).max(MAX_KIP, "ຈຳນວນເງິນຫຼາຍເກີນໄປ"),
+  unitCost: z.number().int().min(0).max(MAX_KIP).nullable(),
+});
+export type CartLineValue = z.infer<typeof CartLine>;
+
+export const CheckoutSchema = z.object({
+  lines: z.array(CartLine).min(1, "ຕະກ້າຫວ່າງ").max(100, "ສິນຄ້າໃນບິນຫຼາຍເກີນໄປ"),
   soldOn: isoDate,
   note: text(300),
 });
-export type SaleInput = z.input<typeof SaleSchema>;
-export type SaleOutput = z.output<typeof SaleSchema>;
+export type CheckoutOutput = z.output<typeof CheckoutSchema>;
 
-export const saleDefaults = (): SaleInput => ({ productId: null, item: "", qty: "1", unitPrice: "", unitCost: "", soldOn: todayIso(), note: "" });
+/** Custom (hand-typed) item added to the cart. */
+export const CustomItemSchema = z.object({
+  item: required(120, "ກະລຸນາໃສ່ຊື່ສິນຄ້າ"),
+  unitPrice: kipAmount,
+  unitCost: optionalKip,
+});
+export type CustomItemInput = z.input<typeof CustomItemSchema>;
+export type CustomItemOutput = z.output<typeof CustomItemSchema>;
 
 /* ---------------- Purchase (material cost history) ---------------- */
 

@@ -9,6 +9,7 @@ import { Loading } from "@/components/Loading";
 import { Icon } from "@/components/icons";
 import { ContactButtons } from "@/components/store/ContactButtons";
 import { ProductImage } from "@/components/store/ProductImage";
+import { AvailabilityBadge } from "@/components/store/AvailabilityBadge";
 import { cx, kip, TAG_LABEL } from "@/lib/format";
 import { productPath, siteUrl } from "@/lib/site";
 import { useStorefront, useTabIcon } from "@/lib/store";
@@ -55,6 +56,7 @@ export function ProductView() {
 
         <div className="px-5 pt-4.5 pb-44 md:p-0">
           {category && <div className="text-[13px] text-muted">{category}</div>}
+          <AvailabilityBadge value={p.availability} className="mt-1 text-[13px]" />
           <div className="mt-0.5 flex items-baseline justify-between gap-3 md:block">
             <h1 className="font-head text-[26px] leading-[1.3] font-bold md:text-4xl">{p.name}</h1>
             <div className="text-[22px] font-bold whitespace-nowrap text-accent-text md:mt-2 md:text-2xl">{kip(p.price)}</div>

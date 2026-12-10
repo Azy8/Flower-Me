@@ -7,6 +7,7 @@ import { LoadError } from "@/components/admin/form";
 import { Pager } from "@/components/admin/Pager";
 import { Icon } from "@/components/icons";
 import { Loading } from "@/components/Loading";
+import { AvailabilityBadge } from "@/components/store/AvailabilityBadge";
 import { ProductImage } from "@/components/store/ProductImage";
 import { cx, kip, TAG_LABEL } from "@/lib/format";
 import { useCategories, useProducts, useToggleVisible } from "@/lib/query/products";
@@ -80,7 +81,10 @@ export default function ProductsPage() {
                 <Link href={`/admin/products/edit?id=${p.id}`} className="flex min-w-0 flex-1 items-center gap-3">
                   <div className="relative size-14 flex-none overflow-hidden rounded-xl bg-[#F4EEF0]"><ProductImage product={p} /></div>
                   <div className="min-w-0">
-                    <div className="leading-tight font-bold">{p.name}</div>
+                    <div className="flex flex-wrap items-center gap-1.5 leading-tight font-bold">
+                      {p.name}
+                      <AvailabilityBadge value={p.availability} className="px-2 text-[11px] shadow-none" />
+                    </div>
                     <div className="mt-0.5 text-xs text-[#6E6268]">{catName(p.categoryId)} · {kip(p.price)}
                       {p.cost != null && <span className="text-[#8A7E84]"> · ທຶນ {kip(p.cost)}</span>}
                     </div>

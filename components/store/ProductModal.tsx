@@ -2,6 +2,7 @@
 
 import { createContext, use, useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { Icon } from "@/components/icons";
+import { AvailabilityBadge } from "@/components/store/AvailabilityBadge";
 import { cx, kip, TAG_LABEL } from "@/lib/format";
 import { productPath, siteUrl } from "@/lib/site";
 import type { Product, PublicShop } from "@/lib/types";
@@ -92,6 +93,7 @@ function ProductDialog({ shop, product: p, arch, onClose }: { shop: PublicShop; 
       {/* Details scroll; the contact bar below stays visible. */}
       <div className="min-h-0 flex-1 overflow-y-auto px-5 pt-4 pb-3">
         {category && <div className="text-[13px] text-muted">{category}</div>}
+        <AvailabilityBadge value={p.availability} className="mt-1 text-[13px]" />
         <div className="mt-0.5 flex items-baseline justify-between gap-3">
           <h2 className="font-head text-[22px] leading-[1.3] font-bold">{p.name}</h2>
           <div className="text-xl font-bold whitespace-nowrap text-accent-text">{kip(p.price)}</div>

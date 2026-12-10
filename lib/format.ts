@@ -1,9 +1,11 @@
-import type { ProductTag } from "./types";
+import type { Availability, ProductTag } from "./types";
 
 /** 750000 -> "750.000 ₭" (Lao convention: dot thousands separator) */
 export const kip = (n: number) => `${n.toLocaleString("de-DE")} ₭`;
 
 export const TAG_LABEL: Record<ProductTag, string> = { BESTSELLER: "ຂາຍດີ", NEW: "ໃໝ່", RECOMMENDED: "ແນະນຳ", PROMOTION: "ໂປຣໂມຊັນ" };
+
+export const AVAILABILITY_LABEL: Record<Availability, string> = { ORDER: "ອໍເດີ", READY: "ພ້ອມສົ່ງ" };
 
 export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(" ");
 

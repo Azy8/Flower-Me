@@ -8,7 +8,7 @@ import { BackHeader, BottomBar, Switch } from "@/components/admin/AdminShell";
 import { applyServerErrors, Field, FormError } from "@/components/admin/form";
 import { ImagePicker } from "@/components/admin/ImagePicker";
 import { Icon } from "@/components/icons";
-import { kip, TAG_LABEL } from "@/lib/format";
+import { AVAILABILITY_LABEL, cx, kip, TAG_LABEL } from "@/lib/format";
 import { useDeleteProduct, useSaveProduct } from "@/lib/query/products";
 import { productDefaults, ProductSchema, type ProductOutput } from "@/lib/schemas";
 import type { AdminCategory, AdminProduct, ProductTag } from "@/lib/types";
@@ -87,6 +87,33 @@ export function ProductForm({ product, categories }: { product?: AdminProduct; c
             </Field>
           </div>
         </div>
+
+        <Controller
+          control={control}
+          name="availability"
+          render={({ field }) => (
+            <fieldset className="flex flex-col gap-1.5">
+              <legend className="label mb-1.5">ສະຖານະ (ລູກຄ້າເຫັນໃນໜ້າຮ້ານ)</legend>
+              <div className="flex gap-2">
+                {([[null, "ບໍ່ລະບຸ"], ["ORDER", AVAILABILITY_LABEL.ORDER], ["READY", AVAILABILITY_LABEL.READY]] as const).map(([v, label]) => (
+                  <button
+                    key={label}
+                    type="button"
+                    aria-pressed={field.value === v}
+                    onClick={() => field.onChange(v)}
+                    className={cx(
+                      "min-h-12 flex-1 cursor-pointer rounded-xl border-2 text-[15px] font-bold",
+                      field.value === v ? "border-adm bg-adm text-white" : "border-adm-line bg-white text-[#2B2226]",
+                    )}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <span className="hint">ອໍເດີ = ຕ້ອງສັ່ງລ່ວງໜ້າ · ພ້ອມສົ່ງ = ມີຂອງພ້ອມສົ່ງເລີຍ</span>
+            </fieldset>
+          )}
+        />
 
         <Field label="ລາຄາຕົ້ນທຶນ (₭) · ບໍ່ບັງຄັບ" error={errors.cost?.message} hint={<CostHint price={price} cost={cost} />}>
           <input inputMode="numeric" placeholder="ເຊັ່ນ 400000" className="field" aria-invalid={!!errors.cost} {...register("cost", { setValueAs: (v: string) => v.replace(/\D/g, "") })} />

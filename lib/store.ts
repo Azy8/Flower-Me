@@ -68,7 +68,7 @@ export function toShopRow(d: Partial<ShopInput>) {
 
 /* ---------------- Public storefront (visitors) ---------------- */
 
-const PRODUCT_COLUMNS = "id,name,price,tag,description,size,prepTime:prep_time,categoryId:category_id,images";
+const PRODUCT_COLUMNS = "id,name,price,tag,availability,description,size,prepTime:prep_time,categoryId:category_id,images";
 
 async function loadStorefront(): Promise<PublicShop> {
   const [info, categories, products] = await Promise.all([

@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { Icon } from "@/components/icons";
+import { AvailabilityBadge } from "@/components/store/AvailabilityBadge";
 import { cx, kip, TAG_LABEL } from "@/lib/format";
 import { PAGE_SIZE, pageList } from "@/lib/paging";
 import type { Layout } from "@/lib/themes";
@@ -201,6 +202,7 @@ function Item({ p, i, layout, cat }: { p: Product; i: number; layout: Layout; ca
     <div className={cx("relative overflow-hidden bg-art", cls, open && "transition-[translate,box-shadow] duration-300 group-hover:shadow-[0_10px_24px_rgba(0,0,0,.12)] motion-safe:group-hover:-translate-y-[3px]")}>
       <ProductImage product={p} />
       {withTag && tag}
+      <AvailabilityBadge value={p.availability} className="absolute bottom-2 left-2" />
     </div>
   );
 

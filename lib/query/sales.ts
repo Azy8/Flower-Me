@@ -2,8 +2,8 @@
 
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, unwrap } from "@/lib/api";
-import type { PurchaseOutput, SaleOutput } from "@/lib/schemas";
-import { db } from "@/lib/supabase";
+import type { CheckoutOutput, PurchaseOutput } from "@/lib/schemas";
+import { db, fileUrl } from "@/lib/supabase";
 import type { Purchase, Sale, SalesSummary } from "@/lib/types";
 import { qk, type RangeFilters } from "./keys";
 import { likePattern, paged } from "./page";
@@ -20,7 +20,7 @@ const one = (rows: unknown[]) => {
 
 /* ---------------- Sales ---------------- */
 
-const SALE_COLUMNS = "id,soldOn:sold_on,productId:product_id,item,qty,unitPrice:unit_price,unitCost:unit_cost,note";
+const SALE_COLUMNS = "id,soldOn:sold_on,productId:product_id,item,qty,unitPrice:unit_price,unitCost:unit_cost,note,bill";
 
 export const useSales = (f: RangeFilters) =>
   useQuery({
@@ -46,17 +46,23 @@ export const useSalesSummary = (from: string, to: string) =>
     placeholderData: keepPreviousData,
   });
 
-export type ProductOption = { id: number; name: string; price: number; cost: number | null };
+export type ProductOption = { id: number; name: string; price: number; cost: number | null; categoryId: number | null; visible: boolean; images: string[] };
+type OptionRow = Omit<ProductOption, "cost"> & { costRow: { cost: number } | null };
 
-/** Every product (hidden ones too) with its price and cost, for the sale form's picker. */
+/** Every product (hidden ones too: they can still be sold) with photo, price and cost, for the POS grid. */
 export const useProductOptions = () =>
   useQuery({
     queryKey: qk.sales.productOptions,
     queryFn: async () => {
-      const rows = unwrap(await db().from("products").select("id,name,price,costRow:product_costs(cost)").order("name").limit(1000));
-      return (rows as unknown as (Omit<ProductOption, "cost"> & { costRow: { cost: number } | null })[]).map(
-        ({ costRow, ...p }): ProductOption => ({ ...p, cost: costRow?.cost ?? null }),
+      const rows = unwrap(
+        await db()
+          .from("products")
+          .select("id,name,price,categoryId:category_id,visible,images,costRow:product_costs(cost)")
+          .order("sort")
+          .order("id", { ascending: false })
+          .limit(1000),
       );
+      return (rows as unknown as OptionRow[]).map(({ costRow, ...p }): ProductOption => ({ ...p, cost: costRow?.cost ?? null, images: p.images.map(fileUrl) }));
     },
   });
 
@@ -64,19 +70,27 @@ export function useSaleMutations() {
   const qc = useQueryClient();
   const invalidate = () => qc.invalidateQueries({ queryKey: qk.sales.all });
   return {
-    add: useMutation({
-      mutationFn: async (d: SaleOutput) =>
-        void unwrap(
-          await db().from("sales").insert({
-            sold_on: d.soldOn,
-            product_id: d.productId,
-            item: d.item,
-            qty: d.qty,
-            unit_price: d.unitPrice,
-            unit_cost: d.unitCost,
-            note: d.note || null,
-          }),
-        ),
+    /** One cart = one bill: every line is inserted together (single request) with the same bill id. */
+    checkout: useMutation({
+      mutationFn: async (d: CheckoutOutput) => {
+        const bill = crypto.randomUUID();
+        unwrap(
+          await db()
+            .from("sales")
+            .insert(
+              d.lines.map((l) => ({
+                bill,
+                sold_on: d.soldOn,
+                product_id: l.productId,
+                item: l.item,
+                qty: l.qty,
+                unit_price: l.unitPrice,
+                unit_cost: l.unitCost,
+                note: d.note || null,
+              })),
+            ),
+        );
+      },
       onSuccess: () => invalidate(),
     }),
     remove: useMutation({

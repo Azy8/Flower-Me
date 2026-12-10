@@ -3,6 +3,8 @@ import type { AdminColorKey, ThemeKey } from "./themes";
 // App data shapes (built from Supabase rows in lib/query/* and lib/store.ts).
 
 export type ProductTag = "BESTSELLER" | "NEW" | "RECOMMENDED" | "PROMOTION";
+/** Shown to customers: made to order / ready to deliver. null = not shown. */
+export type Availability = "ORDER" | "READY";
 
 export type Category = { id: number; name: string };
 
@@ -11,6 +13,7 @@ export type Product = {
   name: string;
   price: number;
   tag: ProductTag | null;
+  availability: Availability | null;
   description: string | null;
   size: string | null;
   prepTime: string | null;
@@ -98,6 +101,8 @@ export type Sale = {
   unitPrice: number;
   unitCost: number | null;
   note: string | null;
+  /** POS: lines saved together from one cart share this id. */
+  bill: string | null;
 };
 
 /** A material purchase (history only, no stock). Unit cost = total / qty. */

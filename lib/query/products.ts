@@ -14,7 +14,7 @@ import { likePattern, paged } from "./page";
 
 // Admin only: embeds the owner's cost price from product_costs (RLS: admins only; the public
 // storefront uses its own column list in lib/store.ts and never touches product_costs).
-export const PRODUCT_COLUMNS = "id,name,price,tag,description,size,prepTime:prep_time,categoryId:category_id,visible,images,costRow:product_costs(cost)";
+export const PRODUCT_COLUMNS = "id,name,price,tag,availability,description,size,prepTime:prep_time,categoryId:category_id,visible,images,costRow:product_costs(cost)";
 type ProductRow = Omit<AdminProduct, "images" | "cost"> & { images: string[]; costRow: { cost: number } | null };
 export const toProduct = ({ costRow, ...r }: ProductRow): AdminProduct => ({ ...r, cost: costRow?.cost ?? null, images: r.images.map(fileUrl) });
 
@@ -24,6 +24,7 @@ const toRow = (d: ProductOutput) => ({
   price: d.price,
   category_id: d.categoryId,
   tag: d.tag,
+  availability: d.availability,
   description: d.description || null, // "" → null so the storefront hides it
   size: d.size || null,
   prep_time: d.prepTime || null,
