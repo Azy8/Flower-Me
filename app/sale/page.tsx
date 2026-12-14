@@ -416,7 +416,7 @@ function dueGroups(bills: OrderBill[]) {
   const today = todayIso();
   const tomorrow = isoPlusDays(today, 1);
   const groups: { key: string; title: string; tone: string; bills: OrderBill[] }[] = [
-    { key: "today", title: "ຕ້ອງສົ່ງມື້ນີ້", tone: "bg-[#D92D20] text-white", bills: [] },
+    { key: "today", title: "ຕ້ອງສົ່ງມື້ນີ້", tone: "border border-[#F5C2BD] bg-[#FEF3F2] text-[#B42318]", bills: [] },
     { key: "tomorrow", title: "ມື້ອື່ນ", tone: "bg-[#FFF1D6] text-[#7A4B00]", bills: [] },
     { key: "later", title: "ຕໍ່ໄປ", tone: "bg-[#F4EEF0] text-[#6E6268]", bills: [] },
   ];

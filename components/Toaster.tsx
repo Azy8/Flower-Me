@@ -39,22 +39,25 @@ export function Toaster() {
           key={t.id}
           role={t.tone === "error" ? "alert" : "status"}
           className={cx(
-            "pointer-events-auto flex w-full max-w-md animate-toast-in items-center gap-2.5 rounded-2xl px-4 py-3 text-sm font-semibold shadow-lg ring-1",
-            t.tone === "success" ? "bg-[#14633A] text-white ring-black/5" : "bg-[#B42318] text-white ring-black/5",
+            "pointer-events-auto flex w-full max-w-md animate-toast-in items-center gap-2.5 rounded-2xl border bg-white/95 px-4 py-3 text-sm font-semibold shadow-[0_8px_24px_rgba(43,34,38,0.12)] backdrop-blur",
+            // Soft look: white card, tinted border + coloured icon/text (no loud solid fill).
+            t.tone === "success" ? "border-[#BFE3CD] text-[#14633A]" : "border-[#F5C2BD] text-[#B42318]",
           )}
         >
-          <Icon name={t.tone === "success" ? "check" : "close"} size={18} className="flex-none" />
+          <span className={cx("grid size-7 flex-none place-items-center rounded-full", t.tone === "success" ? "bg-[#E3F4EA]" : "bg-[#FEECEA]")}>
+            <Icon name={t.tone === "success" ? "check" : "close"} size={16} />
+          </span>
           <span className="min-w-0 flex-1">{t.text}</span>
           {t.action && (
             <button
               type="button"
               onClick={() => (t.action?.onClick(), dismissToast(t.id))}
-              className="flex-none cursor-pointer rounded-full bg-white px-3 py-1 text-xs font-bold text-[#14633A]"
+              className="flex-none cursor-pointer rounded-full bg-[#E3F4EA] px-3 py-1 text-xs font-bold text-[#14633A] hover:bg-[#D2EDDC]"
             >
               {t.action.label}
             </button>
           )}
-          <button type="button" aria-label="ປິດ" onClick={() => dismissToast(t.id)} className="-mr-1.5 grid size-8 flex-none cursor-pointer place-items-center rounded-full text-white/80 hover:bg-white/15">
+          <button type="button" aria-label="ປິດ" onClick={() => dismissToast(t.id)} className="-mr-1.5 grid size-8 flex-none cursor-pointer place-items-center rounded-full text-[#8A7E84] hover:bg-[#F4EEF0]">
             <Icon name="close" size={16} />
           </button>
         </div>
