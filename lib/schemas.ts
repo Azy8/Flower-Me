@@ -86,6 +86,7 @@ const CartLine = z.object({
   qty: z.number().int().min(1, "ຈຳນວນຢ່າງໜ້ອຍ 1").max(9999, "ຈຳນວນຫຼາຍເກີນໄປ"),
   unitPrice: z.number().int().min(0).max(MAX_KIP, "ຈຳນວນເງິນຫຼາຍເກີນໄປ"),
   unitCost: z.number().int().min(0).max(MAX_KIP).nullable(),
+  isOrder: z.boolean(), // made to order → waits in the "ອໍເດີ" tab
 });
 export type CartLineValue = z.infer<typeof CartLine>;
 

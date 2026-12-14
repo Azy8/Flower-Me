@@ -5,7 +5,7 @@ import { ApiError, unwrap } from "@/lib/api";
 import type { CheckoutOutput, PurchaseOutput } from "@/lib/schemas";
 import { db, fileUrl } from "@/lib/supabase";
 import { invalidateStorefront } from "@/lib/store";
-import type { Availability, Purchase, Sale, SalesSummary } from "@/lib/types";
+import type { Availability, OrderBill, Purchase, Sale, SalesSummary } from "@/lib/types";
 import { qk, type RangeFilters } from "./keys";
 import { likePattern, paged } from "./page";
 
@@ -21,7 +21,7 @@ const one = (rows: unknown[]) => {
 
 /* ---------------- Sales ---------------- */
 
-const SALE_COLUMNS = "id,soldOn:sold_on,productId:product_id,item,qty,unitPrice:unit_price,unitCost:unit_cost,note,bill";
+const SALE_COLUMNS = "id,soldOn:sold_on,productId:product_id,item,qty,unitPrice:unit_price,unitCost:unit_cost,note,bill,isOrder:is_order,fulfilledAt:fulfilled_at";
 
 export const useSales = (f: RangeFilters) =>
   useQuery({
@@ -108,6 +108,7 @@ export function useSaleMutations() {
                 qty: l.qty,
                 unit_price: l.unitPrice,
                 unit_cost: l.unitCost,
+                is_order: l.isOrder,
                 note: d.note || null,
               })),
             ),
@@ -127,6 +128,59 @@ export function useSaleMutations() {
       onSuccess: () => invalidate(),
     }),
   };
+}
+
+/* ---------------- Made-to-order queue ---------------- */
+
+/** Group order lines into bills (old rows without a bill id are a bill on their own). */
+function toBills(rows: Sale[]): OrderBill[] {
+  const bills = new Map<string, OrderBill>();
+  for (const s of rows) {
+    const key = s.bill ?? `line-${s.id}`;
+    const b = bills.get(key) ?? { key, soldOn: s.soldOn, note: s.note, fulfilledAt: s.fulfilledAt, lines: [], total: 0 };
+    b.lines.push(s);
+    b.total += s.qty * s.unitPrice;
+    bills.set(key, b);
+  }
+  return [...bills.values()];
+}
+
+/**
+ * Orders still waiting, oldest first. Shared by the "ອໍເດີ" tab and the badge on the admin's
+ * "ໜ້າຂາຍ" button; refreshed every minute so the badge stays current while the admin is open.
+ */
+export const usePendingOrders = () =>
+  useQuery({
+    queryKey: qk.sales.pending,
+    queryFn: async () => {
+      const rows = unwrap(
+        await db().from("sales").select(SALE_COLUMNS).eq("is_order", true).is("fulfilled_at", null).order("sold_on").order("id").limit(500),
+      );
+      return toBills(rows as unknown as Sale[]);
+    },
+    refetchInterval: 60_000,
+  });
+
+/** Last finished orders (to check or undo a mistaken "ສຳເລັດ"). */
+export const useFulfilledOrders = () =>
+  useQuery({
+    queryKey: qk.sales.fulfilled,
+    queryFn: async () => {
+      const rows = unwrap(
+        await db().from("sales").select(SALE_COLUMNS).eq("is_order", true).not("fulfilled_at", "is", null).order("fulfilled_at", { ascending: false }).order("id").limit(60),
+      );
+      return toBills(rows as unknown as Sale[]).slice(0, 15);
+    },
+  });
+
+/** Mark a bill's order lines done (or undo it). */
+export function useFulfillOrder() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ ids, done }: { ids: number[]; done: boolean }) =>
+      one(unwrap(await db().from("sales").update({ fulfilled_at: done ? new Date().toISOString() : null }).in("id", ids).eq("is_order", true).select("id"))),
+    onSuccess: () => qc.invalidateQueries({ queryKey: qk.sales.all }),
+  });
 }
 
 /* ---------------- Purchases ---------------- */

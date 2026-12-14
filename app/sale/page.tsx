@@ -1,10 +1,11 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useForm } from "react-hook-form";
 import { BackHeader } from "@/components/admin/AdminShell";
 import { ConfirmDialog } from "@/components/admin/ConfirmDialog";
+import { CountBadge } from "@/components/admin/CountBadge";
 import { Field, FormError, LoadError } from "@/components/admin/form";
 import { Pager } from "@/components/admin/Pager";
 import { fmtDay, presetRange, RangePicker, type Range } from "@/components/admin/RangePicker";
@@ -15,59 +16,61 @@ import { ProductImage } from "@/components/store/ProductImage";
 import { errorMessage } from "@/lib/api";
 import { AVAILABILITY_LABEL, cx, kip } from "@/lib/format";
 import { useCategories } from "@/lib/query/products";
-import { useProductOptions, useSaleMutations, useSales, useSalesSummary, type ProductOption } from "@/lib/query/sales";
+import { useFulfilledOrders, useFulfillOrder, usePendingOrders, useProductOptions, useSaleMutations, useSales, useSalesSummary, type ProductOption } from "@/lib/query/sales";
 import { CheckoutSchema, CustomItemSchema, todayIso, type CartLineValue, type CustomItemOutput } from "@/lib/schemas";
-import type { Availability } from "@/lib/types";
+import type { Availability, OrderBill } from "@/lib/types";
 import { useDebounced } from "@/lib/use-debounced";
 
 /**
  * Point of sale: tap product photos to fill a cart, then save the cart as one bill.
  * Sales log only: no stock is deducted. Each line copies the product's name, price and cost at that moment.
  */
-type Tab = "pos" | "report";
+type Tab = "pos" | "orders" | "report";
 /**
  * Cart line. Product lines also carry the product's ອໍເດີ / ພ້ອມສົ່ງ status:
  * `was` = status when added, `availability` = what the owner picked in the cart (saved with the sale).
  */
-type Line = CartLineValue & { key: string; was?: Availability | null; availability?: Availability | null };
+type Line = Omit<CartLineValue, "isOrder"> & { key: string; was?: Availability | null; availability: Availability | null };
 
 export default function SalePage() {
   const [tab, setTab] = useState<Tab>("pos");
   // The cart lives here so it survives switching to the report tab and back.
   const [cart, setCart] = useState<Line[]>([]);
+  const pending = usePendingOrders().data?.length ?? 0;
 
   return (
     <>
       <BackHeader title="ໜ້າຂາຍ" href="/admin" />
       <div role="tablist" aria-label="ໜ້າຂາຍ" className="sticky top-[65px] z-10 flex border-b border-adm-line bg-white">
-        {([["pos", "ຂາຍ"], ["report", "ຍອດຂາຍ"]] as const).map(([t, label]) => (
+        {([["pos", "ຂາຍ"], ["orders", "ອໍເດີ"], ["report", "ຍອດຂາຍ"]] as const).map(([t, label]) => (
           <button
             key={t}
             type="button"
             role="tab"
             aria-selected={tab === t}
             onClick={() => setTab(t)}
-            className={cx("min-h-12 flex-1 cursor-pointer border-b-[3px] text-[15px]", tab === t ? "border-adm font-bold text-adm" : "border-transparent font-medium text-[#6E6268]")}
+            className={cx("flex min-h-12 flex-1 cursor-pointer items-center justify-center gap-1.5 border-b-[3px] text-[15px]", tab === t ? "border-adm font-bold text-adm" : "border-transparent font-medium text-[#6E6268]")}
           >
             {label}
+            {t === "orders" && pending > 0 && <CountBadge n={pending} />}
           </button>
         ))}
       </div>
-      {tab === "pos" ? <Pos cart={cart} setCart={setCart} /> : <Report />}
+      {tab === "pos" ? <Pos cart={cart} setCart={setCart} onOrders={() => setTab("orders")} /> : tab === "orders" ? <Orders /> : <Report />}
     </>
   );
 }
 
 /* ---------------- POS: product grid + cart ---------------- */
 
-function Pos({ cart, setCart }: { cart: Line[]; setCart: (f: (c: Line[]) => Line[]) => void }) {
+function Pos({ cart, setCart, onOrders }: { cart: Line[]; setCart: (f: (c: Line[]) => Line[]) => void; onOrders: () => void }) {
   const options = useProductOptions();
   const categories = useCategories();
   const [q, setQ] = useState("");
   const [cat, setCat] = useState<number | "all">("all");
   const [custom, setCustom] = useState(false);
   const [sheet, setSheet] = useState(false);
-  const [done, setDone] = useState<string | null>(null);
+  const [done, setDone] = useState<{ text: string; orders: number } | null>(null);
 
   const search = useDebounced(q.trim().toLowerCase(), 150);
   const products = useMemo(
@@ -86,7 +89,7 @@ function Pos({ cart, setCart }: { cart: Line[]; setCart: (f: (c: Line[]) => Line
   };
   const addCustom = (d: CustomItemOutput) => {
     setDone(null);
-    setCart((c) => [...c, { key: `c${Date.now()}`, productId: null, item: d.item, qty: 1, unitPrice: d.unitPrice, unitCost: d.unitCost }]);
+    setCart((c) => [...c, { key: `c${Date.now()}`, productId: null, item: d.item, qty: 1, unitPrice: d.unitPrice, unitCost: d.unitCost, availability: null }]);
     setCustom(false);
   };
 
@@ -97,7 +100,13 @@ function Pos({ cart, setCart }: { cart: Line[]; setCart: (f: (c: Line[]) => Line
     <main className="flex flex-col gap-3 px-4 pt-3 pb-32">
       {done && (
         <p role="status" className="flex items-center gap-2 rounded-xl bg-[#E3F4EA] px-3.5 py-2.5 text-sm font-semibold text-[#14633A]">
-          <Icon name="check" size={18} /> ບັນທຶກການຂາຍແລ້ວ {done}
+          <Icon name="check" size={18} />
+          <span className="flex-1">ບັນທຶກການຂາຍແລ້ວ {done.text}</span>
+          {done.orders > 0 && (
+            <button type="button" onClick={onOrders} className="cursor-pointer rounded-full bg-white px-3 py-1 text-xs font-bold text-[#7A4B00]">
+              {done.orders} ລາຍການ ໄປແທັບອໍເດີ ›
+            </button>
+          )}
         </p>
       )}
 
@@ -188,7 +197,7 @@ function Pos({ cart, setCart }: { cart: Line[]; setCart: (f: (c: Line[]) => Line
           cart={cart}
           setCart={setCart}
           onClose={() => setSheet(false)}
-          onSaved={(summary) => {
+          onSaved={(summary: { text: string; orders: number }) => {
             setCart(() => []);
             setSheet(false);
             setDone(summary);
@@ -235,7 +244,7 @@ function CustomItemForm({ onAdd, onCancel }: { onAdd: (d: CustomItemOutput) => v
 
 /* ---------------- Cart sheet: review, edit, save ---------------- */
 
-function CartSheet({ cart, setCart, onClose, onSaved }: { cart: Line[]; setCart: (f: (c: Line[]) => Line[]) => void; onClose: () => void; onSaved: (summary: string) => void }) {
+function CartSheet({ cart, setCart, onClose, onSaved }: { cart: Line[]; setCart: (f: (c: Line[]) => Line[]) => void; onClose: () => void; onSaved: (summary: { text: string; orders: number }) => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   const { checkout } = useSaleMutations();
   const [soldOn, setSoldOn] = useState(todayIso);
@@ -259,10 +268,14 @@ function CartSheet({ cart, setCart, onClose, onSaved }: { cart: Line[]; setCart:
 
   const save = () => {
     setInvalid(null);
-    const parsed = CheckoutSchema.safeParse({ lines: cart, soldOn, note }); // zod drops the UI-only `key`
+    // ອໍເດີ lines wait in the orders tab. zod drops the UI-only fields (key, was, availability).
+    const lines = cart.map((l) => ({ ...l, isOrder: l.availability === "ORDER" }));
+    const parsed = CheckoutSchema.safeParse({ lines, soldOn, note });
     if (!parsed.success) return setInvalid(parsed.error.issues[0]?.message ?? "ກະລຸນາກວດສອບຂໍ້ມູນ");
-    const status = cart.flatMap((l) => (l.productId != null && l.availability !== undefined && l.availability !== l.was ? [{ id: l.productId, availability: l.availability }] : []));
-    checkout.mutate({ ...parsed.data, status }, { onSuccess: () => onSaved(`${cart.reduce((s, l) => s + l.qty, 0)} ອັນ · ${kip(total)}`) });
+    // Product statuses changed in the cart are saved to the products too (custom lines have no product).
+    const status = cart.flatMap((l) => (l.productId != null && l.availability !== l.was ? [{ id: l.productId, availability: l.availability }] : []));
+    const orders = lines.filter((l) => l.isOrder).length;
+    checkout.mutate({ ...parsed.data, status }, { onSuccess: () => onSaved({ text: `${cart.reduce((s, l) => s + l.qty, 0)} ອັນ · ${kip(total)}`, orders }) });
   };
 
   return (
@@ -300,7 +313,7 @@ function CartSheet({ cart, setCart, onClose, onSaved }: { cart: Line[]; setCart:
                   <input inputMode="numeric" className="field min-h-11 text-right" value={String(l.unitPrice)} onChange={(e) => update(l.key, { unitPrice: Number(e.target.value.replace(/\D/g, "").slice(0, 10) || 0) })} />
                 </label>
               </div>
-              {l.productId != null && <StatusPicker line={l} onChange={(availability) => update(l.key, { availability })} />}
+              <StatusPicker line={l} onChange={(availability) => update(l.key, { availability })} />
               <div className="flex justify-between text-xs text-[#6E6268]">
                 <span>{l.unitCost == null ? "ບໍ່ມີຕົ້ນທຶນ" : `ທຶນ ${kip(l.unitCost)}/ອັນ`}</span>
                 <span className="text-sm font-bold text-[#2B2226]">{kip(l.qty * l.unitPrice)}</span>
@@ -347,8 +360,9 @@ function CartSheet({ cart, setCart, onClose, onSaved }: { cart: Line[]; setCart:
  */
 function StatusPicker({ line: l, onChange }: { line: Line; onChange: (v: Availability | null) => void }) {
   const opts: [Availability, string][] = [["ORDER", "border-[#E0961F] bg-[#E0961F] text-white"], ["READY", "border-[#1E9E5A] bg-[#1E9E5A] text-white"]];
-  const changed = l.availability !== l.was;
+  const changed = l.productId != null && l.availability !== l.was; // custom lines have no product to update
   return (
+    <div className="flex flex-col gap-1">
     <div className="flex items-center gap-2">
       <span className="text-xs text-[#6E6268]">ສະຖານະ</span>
       <div role="group" aria-label={`ສະຖານະ ${l.item}`} className="flex flex-1 gap-1.5">
@@ -369,6 +383,114 @@ function StatusPicker({ line: l, onChange }: { line: Line; onChange: (v: Availab
       </div>
       {changed && <span className="text-[11px] font-semibold whitespace-nowrap text-adm">ຈະອັບເດດ</span>}
     </div>
+    {l.availability === "ORDER" && <span className="text-[11px] text-[#7A4B00]">ຫຼັງບັນທຶກ ຈະໄປລໍຖ້າໃນແທັບ “ອໍເດີ” ຈົນກວ່າຈະກົດສຳເລັດ</span>}
+    </div>
+  );
+}
+
+/* ---------------- Orders tab: made-to-order bills waiting to be finished ---------------- */
+
+function Orders() {
+  const pending = usePendingOrders();
+  const fulfilled = useFulfilledOrders();
+  const fulfill = useFulfillOrder();
+  const [confirm, setConfirm] = useState<OrderBill | null>(null);
+  const [showDone, setShowDone] = useState(false);
+
+  return (
+    <main className="flex flex-col gap-3 px-4 pt-4 pb-16">
+      <p className="text-[13px] text-[#6E6268]">ບິນທີ່ມີສິນຄ້າ “ອໍເດີ” ຈະມາລໍຖ້າຢູ່ນີ້ · ເຮັດແລ້ວໃຫ້ກົດ “ສຳເລັດ”</p>
+      {pending.isPending ? (
+        <Loading />
+      ) : pending.isError ? (
+        <LoadError onRetry={() => pending.refetch()} />
+      ) : pending.data.length ? (
+        <ul className="flex flex-col gap-2.5">
+          {pending.data.map((b) => (
+            <OrderCard key={b.key} bill={b}>
+              <button type="button" onClick={() => setConfirm(b)} className="btn-primary min-h-12 w-full rounded-xl bg-[#1E9E5A]">
+                <Icon name="check" />
+                ສຳເລັດ
+              </button>
+            </OrderCard>
+          ))}
+        </ul>
+      ) : (
+        <div className="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-adm-line bg-white py-12 text-[#6E6268]">
+          <Icon name="check" size={28} className="text-[#1E9E5A]" />
+          ບໍ່ມີອໍເດີທີ່ລໍຖ້າ
+        </div>
+      )}
+      <FormError error={fulfill.error} />
+
+      <button type="button" onClick={() => setShowDone((v) => !v)} aria-expanded={showDone} className="mt-2 flex min-h-11 cursor-pointer items-center gap-1.5 self-start text-sm font-semibold text-adm">
+        <Icon name="chevron" size={16} className={cx("transition-transform", showDone && "rotate-90")} />
+        ສຳເລັດລ່າສຸດ
+      </button>
+      {showDone &&
+        (fulfilled.isPending ? (
+          <Loading />
+        ) : fulfilled.isError ? (
+          <LoadError onRetry={() => fulfilled.refetch()} />
+        ) : fulfilled.data.length ? (
+          <ul className="flex flex-col gap-2.5 opacity-80">
+            {fulfilled.data.map((b) => (
+              <OrderCard key={b.key} bill={b}>
+                <div className="flex items-center justify-between gap-2 text-xs text-[#14633A]">
+                  <span>✓ ສຳເລັດ {b.fulfilledAt && fmtDay(b.fulfilledAt.slice(0, 10))}</span>
+                  {/* Undo a mistaken tap: the bill goes back to the waiting list. */}
+                  <button type="button" disabled={fulfill.isPending} onClick={() => fulfill.mutate({ ids: b.lines.map((l) => l.id), done: false })} className="min-h-10 cursor-pointer rounded-lg border border-adm-line bg-white px-3 font-semibold text-[#6E6268]">
+                    ຍ້າຍກັບໄປລໍຖ້າ
+                  </button>
+                </div>
+              </OrderCard>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-sm text-[#6E6268]">ຍັງບໍ່ມີ</p>
+        ))}
+
+      {confirm && (
+        <ConfirmDialog
+          title="ອໍເດີນີ້ເຮັດສຳເລັດແລ້ວ?"
+          confirmLabel="ສຳເລັດ"
+          busy={fulfill.isPending}
+          onClose={() => setConfirm(null)}
+          onConfirm={() => fulfill.mutate({ ids: confirm.lines.map((l) => l.id), done: true }, { onSettled: () => setConfirm(null) })}
+        >
+          {confirm.lines.map((l) => `${l.item} × ${l.qty}`).join(", ")}
+          {confirm.note && <> · {confirm.note}</>}
+        </ConfirmDialog>
+      )}
+    </main>
+  );
+}
+
+function OrderCard({ bill: b, children }: { bill: OrderBill; children: ReactNode }) {
+  // Days since the sale: helps spot orders that have waited long.
+  const days = Math.floor((Date.parse(todayIso()) - Date.parse(b.soldOn)) / 86_400_000);
+  return (
+    <li className="flex flex-col gap-2.5 rounded-2xl border border-adm-line bg-white p-3.5">
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <div className="text-xs text-[#6E6268]">
+            ສັ່ງ {fmtDay(b.soldOn)}
+            {!b.fulfilledAt && days > 0 && <span className={cx("ml-1.5 font-semibold", days >= 3 ? "text-[#B42318]" : "text-[#7A4B00]")}>· ລໍຖ້າ {days} ມື້</span>}
+          </div>
+          {b.note && <div className="mt-0.5 font-semibold">{b.note}</div>}
+        </div>
+        <div className="font-bold whitespace-nowrap">{kip(b.total)}</div>
+      </div>
+      <ul className="flex flex-col gap-1 rounded-xl bg-[#FFF7E8] px-3 py-2">
+        {b.lines.map((l) => (
+          <li key={l.id} className="flex justify-between gap-2 text-sm">
+            <span className="font-semibold">{l.item}</span>
+            <span className="text-[#7A4B00]">× {l.qty}</span>
+          </li>
+        ))}
+      </ul>
+      {children}
+    </li>
   );
 }
 

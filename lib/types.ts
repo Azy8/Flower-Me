@@ -103,7 +103,13 @@ export type Sale = {
   note: string | null;
   /** POS: lines saved together from one cart share this id. */
   bill: string | null;
+  /** Made-to-order line: waits in the "ອໍເດີ" tab until fulfilled. */
+  isOrder: boolean;
+  fulfilledAt: string | null; // ISO; null = still waiting
 };
+
+/** Lines of one bill that are made to order (the "ອໍເດີ" tab). */
+export type OrderBill = { key: string; soldOn: string; note: string | null; fulfilledAt: string | null; lines: Sale[]; total: number };
 
 /** A material purchase (history only, no stock). Unit cost = total / qty. */
 export type Purchase = {

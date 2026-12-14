@@ -4,9 +4,11 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, type ReactNode } from "react";
 import { Icon } from "@/components/icons";
+import { CountBadge } from "@/components/admin/CountBadge";
 import { Loading } from "@/components/Loading";
 import { cx } from "@/lib/format";
 import { QueryProvider } from "@/lib/query/provider";
+import { usePendingOrders } from "@/lib/query/sales";
 import { signOut, useMe, useStats } from "@/lib/query/shop";
 import { adminVars } from "@/lib/themes";
 import type { Stats } from "@/lib/types";
@@ -87,6 +89,7 @@ function AdminHeader({ name, email, logoUrl }: { name: string; email: string; lo
   const router = useRouter();
   const pathname = usePathname();
   const { data: stats } = useStats();
+  const pending = usePendingOrders().data?.length ?? 0;
   if (!TABS.some((t) => t.href === pathname)) return null;
 
   const logout = async () => {
@@ -110,9 +113,11 @@ function AdminHeader({ name, email, logoUrl }: { name: string; email: string; lo
           </div>
         </div>
         <div className="flex items-center">
-          <Link href="/sale" className="mr-1 flex min-h-10 items-center gap-1.5 rounded-full bg-adm px-3.5 text-sm font-bold whitespace-nowrap text-white">
+          <Link href="/sale" aria-label={pending ? `ໜ້າຂາຍ (ອໍເດີລໍຖ້າ ${pending})` : undefined} className="relative mr-1 flex min-h-10 items-center gap-1.5 rounded-full bg-adm px-3.5 text-sm font-bold whitespace-nowrap text-white">
             <Icon name="cart" size={18} />
             ໜ້າຂາຍ
+            {/* Orders waiting to be made (refreshed every minute). */}
+            {pending > 0 && <CountBadge n={pending} className="absolute -top-1.5 -right-1.5 ring-2 ring-white" />}
           </Link>
           <a href="/" target="_blank" rel="noopener noreferrer" aria-label="ເບິ່ງໜ້າຮ້ານ" className="grid size-11 place-items-center"><Icon name="store" /></a>
           <Link href="/admin/password" aria-label="ປ່ຽນລະຫັດຜ່ານ" className="grid size-11 place-items-center"><Icon name="lock" /></Link>

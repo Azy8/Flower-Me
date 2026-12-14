@@ -41,6 +41,9 @@ export const qk = {
     all: ["sales"] as const,
     list: (f: RangeFilters) => ["sales", "list", f] as const,
     summary: (from: string, to: string) => ["sales", "summary", from, to] as const,
+    /** made-to-order lines still waiting (also drives the notification badge) */
+    pending: ["sales", "pending"] as const,
+    fulfilled: ["sales", "fulfilled"] as const,
     /** every product with price + cost, for the sale form's picker */
     productOptions: ["sales", "productOptions"] as const,
   },
