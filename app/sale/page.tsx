@@ -235,7 +235,7 @@ function CartSheet({ cart, setCart, onClose, onSaved }: { cart: Line[]; setCart:
   const ref = useRef<HTMLDialogElement>(null);
   const { checkout } = useSaleMutations();
   const [soldOn, setSoldOn] = useState(todayIso);
-  const [dueOn, setDueOn] = useState(todayIso); // pickup / delivery date of the order lines
+  const [dueOn, setDueOn] = useState(""); // pickup / delivery date of the bill; optional, "" = today
   const [note, setNote] = useState("");
   const [invalid, setInvalid] = useState<string | null>(null);
 
@@ -258,7 +258,9 @@ function CartSheet({ cart, setCart, onClose, onSaved }: { cart: Line[]; setCart:
     setInvalid(null);
     // zod drops the UI-only fields (key, was, availability).
     const lines = cart.map((l) => ({ ...l, isOrder: lineIsOrder(l) }));
-    const parsed = CheckoutSchema.safeParse({ lines, soldOn, dueOn: dueOn < soldOn ? soldOn : dueOn, note });
+    // Delivery date: today when not chosen, never before the sale date.
+    const due = dueOn || todayIso();
+    const parsed = CheckoutSchema.safeParse({ lines, soldOn, dueOn: due < soldOn ? soldOn : due, note });
     if (!parsed.success) {
       const msg = parsed.error.issues[0]?.message ?? "ກະລຸນາກວດສອບຂໍ້ມູນ";
       toast.error(msg);
@@ -333,13 +335,17 @@ function CartSheet({ cart, setCart, onClose, onSaved }: { cart: Line[]; setCart:
             />
           </label>
         </div>
-        {cart.some(lineIsOrder) && (
-          <label className="flex flex-col gap-1.5 rounded-xl bg-[#FFF7E8] p-3">
-            <span className="label text-[#7A4B00]">ວັນທີຮັບ / ສົ່ງອໍເດີ</span>
-            <DateInput value={dueOn} min={soldOn} onChange={(v) => v && setDueOn(v)} />
-            <span className="hint">ໃນແທັບ “ອໍເດີ” ຈະຈັດລຽງຕາມມື້ນີ້ · ອໍເດີຂອງມື້ນີ້ຢູ່ເທິງສຸດ</span>
-          </label>
-        )}
+        {/* Every bill waits for delivery; the date is optional (empty = today). */}
+        <div className="flex flex-col gap-1.5 rounded-xl bg-[#FFF7E8] p-3">
+          <label htmlFor="due-on" className="label text-[#7A4B00]">ວັນທີຮັບ / ສົ່ງ · ບໍ່ບັງຄັບ</label>
+          <span className="flex gap-2">
+            <DateInput id="due-on" className="flex-1" value={dueOn} min={soldOn} placeholder="ມື້ນີ້" onChange={setDueOn} />
+            {dueOn && (
+              <button type="button" onClick={() => setDueOn("")} className="btn-outline min-h-[50px] rounded-xl px-4 text-sm">ລ້າງ</button>
+            )}
+          </span>
+          <span className="hint">ຖ້າບໍ່ເລືອກ ຈະເປັນມື້ນີ້ · ໃນແທັບ “ອໍເດີ” ຈັດລຽງຕາມມື້ສົ່ງ</span>
+        </div>
       </div>
 
       <div className="flex flex-col gap-2.5 border-t border-adm-line px-4 pt-3 pb-5">

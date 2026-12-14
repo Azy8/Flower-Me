@@ -114,7 +114,7 @@ export function useSaleMutations() {
                 unit_price: l.unitPrice,
                 unit_cost: l.unitCost,
                 is_order: l.isOrder,
-                due_on: l.isOrder ? d.dueOn : null,
+                due_on: d.dueOn, // the whole bill is delivered on this day
                 // Every bill is delivered: ready lines go straight to "ລໍຖ້າສົ່ງ" (with the order lines, if any).
                 prepared_at: l.isOrder ? null : now,
                 note: d.note || null,
@@ -150,7 +150,7 @@ function toBills(rows: Sale[]): OrderBill[] {
   for (const s of rows) {
     const key = s.bill ?? `line-${s.id}`;
     const b = bills.get(key) ?? { key, billNo: s.billNo, soldOn: s.soldOn, dueOn: s.soldOn, note: s.note, fulfilledAt: s.fulfilledAt, lines: [], toPrepare: [], total: 0 };
-    if (s.dueOn) b.dueOn = s.dueOn; // only order lines carry the pickup date
+    if (s.dueOn) b.dueOn = s.dueOn; // old ready lines have no date: the sale date stands in
     b.lines.push(s);
     if (!s.preparedAt) b.toPrepare.push(s);
     b.total += s.qty * s.unitPrice;
