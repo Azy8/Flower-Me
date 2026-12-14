@@ -330,8 +330,17 @@ function CartSheet({ cart, setCart, onClose, onSaved }: { cart: Line[]; setCart:
             <DateInput value={soldOn} max={todayIso()} onChange={(v) => v && setSoldOn(v)} />
           </label>
           <label className="flex min-w-0 flex-[1.4] flex-col gap-1.5">
-            <span className="label">ໝາຍເຫດ · ບໍ່ບັງຄັບ</span>
-            <input maxLength={300} placeholder="ເຊັ່ນ ຊື່ລູກຄ້າ" className="field" value={note} onChange={(e) => setNote(e.target.value)} />
+            <span className="label">ຊື່ລູກຄ້າ <span className="text-[#B42318]">*</span></span>
+            <input
+              required
+              maxLength={300}
+              autoComplete="off"
+              placeholder="ເຊັ່ນ ນາງ ແກ້ວ · ເບີໂທ"
+              aria-invalid={invalid === "ກະລຸນາໃສ່ຊື່ລູກຄ້າ" || undefined}
+              className="field aria-invalid:border-[#B42318]"
+              value={note}
+              onChange={(e) => (setNote(e.target.value), invalid && setInvalid(null))}
+            />
           </label>
         </div>
         {cart.some(lineIsOrder) && (
@@ -802,7 +811,7 @@ function BillDetail({ billNo, onClose }: { billNo: number; onClose: () => void }
               )}
               {first.note && (
                 <>
-                  <dt className="text-[#6E6268]">ໝາຍເຫດ</dt>
+                  <dt className="text-[#6E6268]">ລູກຄ້າ</dt>
                   <dd className="font-semibold">{first.note}</dd>
                 </>
               )}

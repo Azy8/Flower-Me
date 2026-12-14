@@ -94,7 +94,8 @@ export const CheckoutSchema = z.object({
   lines: z.array(CartLine).min(1, "ຕະກ້າຫວ່າງ").max(100, "ສິນຄ້າໃນບິນຫຼາຍເກີນໄປ"),
   soldOn: isoDate,
   dueOn: isoDate, // pickup / delivery date, saved on the order lines only
-  note: text(300),
+  /** customer name (+ anything else to remember), required on every bill; stored in sales.note */
+  note: required(300, "ກະລຸນາໃສ່ຊື່ລູກຄ້າ"),
 });
 export type CheckoutOutput = z.output<typeof CheckoutSchema>;
 
