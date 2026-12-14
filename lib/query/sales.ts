@@ -183,6 +183,19 @@ export function useFulfillOrder() {
   });
 }
 
+/**
+ * Cancel a waiting order: its order lines are deleted, so they no longer count as sales.
+ * Only lines still waiting can be cancelled (a finished order is never deleted here).
+ */
+export function useCancelOrder() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (ids: number[]) =>
+      one(unwrap(await db().from("sales").delete().in("id", ids).eq("is_order", true).is("fulfilled_at", null).select("id"))),
+    onSuccess: () => qc.invalidateQueries({ queryKey: qk.sales.all }),
+  });
+}
+
 /* ---------------- Purchases ---------------- */
 
 const PURCHASE_COLUMNS = "id,boughtOn:bought_on,item,qty,unit,total,note";

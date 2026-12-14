@@ -16,7 +16,7 @@ import { ProductImage } from "@/components/store/ProductImage";
 import { errorMessage } from "@/lib/api";
 import { AVAILABILITY_LABEL, cx, kip } from "@/lib/format";
 import { useCategories } from "@/lib/query/products";
-import { useFulfilledOrders, useFulfillOrder, usePendingOrders, useProductOptions, useSaleMutations, useSales, useSalesSummary, type ProductOption } from "@/lib/query/sales";
+import { useCancelOrder, useFulfilledOrders, useFulfillOrder, usePendingOrders, useProductOptions, useSaleMutations, useSales, useSalesSummary, type ProductOption } from "@/lib/query/sales";
 import { CheckoutSchema, CustomItemSchema, todayIso, type CartLineValue, type CustomItemOutput } from "@/lib/schemas";
 import type { Availability, OrderBill } from "@/lib/types";
 import { useDebounced } from "@/lib/use-debounced";
@@ -268,8 +268,8 @@ function CartSheet({ cart, setCart, onClose, onSaved }: { cart: Line[]; setCart:
 
   const save = () => {
     setInvalid(null);
-    // ອໍເດີ lines wait in the orders tab. zod drops the UI-only fields (key, was, availability).
-    const lines = cart.map((l) => ({ ...l, isOrder: l.availability === "ORDER" }));
+    // zod drops the UI-only fields (key, was, availability).
+    const lines = cart.map((l) => ({ ...l, isOrder: lineIsOrder(l) }));
     const parsed = CheckoutSchema.safeParse({ lines, soldOn, note });
     if (!parsed.success) return setInvalid(parsed.error.issues[0]?.message ?? "ກະລຸນາກວດສອບຂໍ້ມູນ");
     // Product statuses changed in the cart are saved to the products too (custom lines have no product).
@@ -355,12 +355,21 @@ function CartSheet({ cart, setCart, onClose, onSaved }: { cart: Line[]; setCart:
 }
 
 /**
+ * Does this line wait in the "ອໍເດີ" tab?
+ * Product lines: decided by the product's status WHEN IT ENTERED THE CART. A ready product that is
+ * switched to ອໍເດີ in the cart is sold right away (it was in stock); only the product's status
+ * changes, so the NEXT sale of it becomes an order. Custom lines have no product: the cart choice decides.
+ */
+const lineIsOrder = (l: Line) => (l.productId != null ? l.was === "ORDER" : l.availability === "ORDER");
+
+/**
  * ອໍເດີ / ພ້ອມສົ່ງ for a cart line. Saved to the product (storefront badge) when the sale is saved.
  * Tapping the active one clears it (no badge on the storefront).
  */
 function StatusPicker({ line: l, onChange }: { line: Line; onChange: (v: Availability | null) => void }) {
   const opts: [Availability, string][] = [["ORDER", "border-[#E0961F] bg-[#E0961F] text-white"], ["READY", "border-[#1E9E5A] bg-[#1E9E5A] text-white"]];
   const changed = l.productId != null && l.availability !== l.was; // custom lines have no product to update
+  const order = lineIsOrder(l);
   return (
     <div className="flex flex-col gap-1">
     <div className="flex items-center gap-2">
@@ -383,7 +392,11 @@ function StatusPicker({ line: l, onChange }: { line: Line; onChange: (v: Availab
       </div>
       {changed && <span className="text-[11px] font-semibold whitespace-nowrap text-adm">ຈະອັບເດດ</span>}
     </div>
-    {l.availability === "ORDER" && <span className="text-[11px] text-[#7A4B00]">ຫຼັງບັນທຶກ ຈະໄປລໍຖ້າໃນແທັບ “ອໍເດີ” ຈົນກວ່າຈະກົດສຳເລັດ</span>}
+    {order ? (
+      <span className="text-[11px] text-[#7A4B00]">ບິນນີ້ເປັນອໍເດີ: ຈະໄປລໍຖ້າໃນແທັບ “ອໍເດີ” ຈົນກວ່າຈະກົດຢືນຢັນ</span>
+    ) : (
+      changed && l.availability === "ORDER" && <span className="text-[11px] text-[#6E6268]">ບິນນີ້ຂາຍເລີຍ (ສິນຄ້າພ້ອມສົ່ງ) · ຄັ້ງຕໍ່ໄປສິນຄ້ານີ້ຈະເປັນອໍເດີ</span>
+    )}
     </div>
   );
 }
@@ -393,13 +406,19 @@ function StatusPicker({ line: l, onChange }: { line: Line; onChange: (v: Availab
 function Orders() {
   const pending = usePendingOrders();
   const fulfilled = useFulfilledOrders();
+  const options = useProductOptions(); // product photos for the order lines
   const fulfill = useFulfillOrder();
-  const [confirm, setConfirm] = useState<OrderBill | null>(null);
+  const cancel = useCancelOrder();
+  const [ask, setAsk] = useState<{ bill: OrderBill; action: "done" | "cancel" } | null>(null);
   const [showDone, setShowDone] = useState(false);
+
+  const photos = useMemo(() => new Map((options.data ?? []).map((p) => [p.id, p.images])), [options.data]);
+  const busy = fulfill.isPending || cancel.isPending;
+  const ids = (b: OrderBill) => b.lines.map((l) => l.id);
 
   return (
     <main className="flex flex-col gap-3 px-4 pt-4 pb-16">
-      <p className="text-[13px] text-[#6E6268]">ບິນທີ່ມີສິນຄ້າ “ອໍເດີ” ຈະມາລໍຖ້າຢູ່ນີ້ · ເຮັດແລ້ວໃຫ້ກົດ “ສຳເລັດ”</p>
+      <p className="text-[13px] text-[#6E6268]">ບິນອໍເດີທີ່ລໍຖ້າເຮັດ · ເຮັດແລ້ວກົດ “ຢືນຢັນ” · ລູກຄ້າຍົກເລີກກົດ “ຍົກເລີກ”</p>
       {pending.isPending ? (
         <Loading />
       ) : pending.isError ? (
@@ -407,10 +426,14 @@ function Orders() {
       ) : pending.data.length ? (
         <ul className="flex flex-col gap-2.5">
           {pending.data.map((b) => (
-            <OrderCard key={b.key} bill={b}>
-              <button type="button" onClick={() => setConfirm(b)} className="btn-primary min-h-12 w-full rounded-xl bg-[#1E9E5A]">
-                <Icon name="check" />
-                ສຳເລັດ
+            <OrderCard key={b.key} bill={b} photos={photos}>
+              <button type="button" disabled={busy} onClick={() => setAsk({ bill: b, action: "done" })} className="btn min-h-11 w-full gap-1 rounded-xl bg-[#1E9E5A] px-2 text-sm text-white">
+                <Icon name="check" size={18} />
+                ຢືນຢັນ
+              </button>
+              <button type="button" disabled={busy} onClick={() => setAsk({ bill: b, action: "cancel" })} className="btn min-h-11 w-full gap-1 rounded-xl border-2 border-[#B42318] bg-white px-2 text-sm text-[#B42318]">
+                <Icon name="close" size={18} />
+                ຍົກເລີກ
               </button>
             </OrderCard>
           ))}
@@ -421,11 +444,11 @@ function Orders() {
           ບໍ່ມີອໍເດີທີ່ລໍຖ້າ
         </div>
       )}
-      <FormError error={fulfill.error} />
+      <FormError error={fulfill.error ?? cancel.error} />
 
       <button type="button" onClick={() => setShowDone((v) => !v)} aria-expanded={showDone} className="mt-2 flex min-h-11 cursor-pointer items-center gap-1.5 self-start text-sm font-semibold text-adm">
         <Icon name="chevron" size={16} className={cx("transition-transform", showDone && "rotate-90")} />
-        ສຳເລັດລ່າສຸດ
+        ຢືນຢັນແລ້ວລ່າສຸດ
       </button>
       {showDone &&
         (fulfilled.isPending ? (
@@ -435,14 +458,12 @@ function Orders() {
         ) : fulfilled.data.length ? (
           <ul className="flex flex-col gap-2.5 opacity-80">
             {fulfilled.data.map((b) => (
-              <OrderCard key={b.key} bill={b}>
-                <div className="flex items-center justify-between gap-2 text-xs text-[#14633A]">
-                  <span>✓ ສຳເລັດ {b.fulfilledAt && fmtDay(b.fulfilledAt.slice(0, 10))}</span>
-                  {/* Undo a mistaken tap: the bill goes back to the waiting list. */}
-                  <button type="button" disabled={fulfill.isPending} onClick={() => fulfill.mutate({ ids: b.lines.map((l) => l.id), done: false })} className="min-h-10 cursor-pointer rounded-lg border border-adm-line bg-white px-3 font-semibold text-[#6E6268]">
-                    ຍ້າຍກັບໄປລໍຖ້າ
-                  </button>
-                </div>
+              <OrderCard key={b.key} bill={b} photos={photos}>
+                <span className="text-center text-xs font-semibold text-[#14633A]">✓ {b.fulfilledAt && fmtDay(b.fulfilledAt.slice(0, 10))}</span>
+                {/* Undo a mistaken confirm: the bill goes back to the waiting list. */}
+                <button type="button" disabled={busy} onClick={() => fulfill.mutate({ ids: ids(b), done: false })} className="btn min-h-10 w-full rounded-xl border border-adm-line bg-white px-2 text-xs font-semibold text-[#6E6268]">
+                  ກັບໄປລໍຖ້າ
+                </button>
               </OrderCard>
             ))}
           </ul>
@@ -450,46 +471,59 @@ function Orders() {
           <p className="text-sm text-[#6E6268]">ຍັງບໍ່ມີ</p>
         ))}
 
-      {confirm && (
+      {ask && (
         <ConfirmDialog
-          title="ອໍເດີນີ້ເຮັດສຳເລັດແລ້ວ?"
-          confirmLabel="ສຳເລັດ"
-          busy={fulfill.isPending}
-          onClose={() => setConfirm(null)}
-          onConfirm={() => fulfill.mutate({ ids: confirm.lines.map((l) => l.id), done: true }, { onSettled: () => setConfirm(null) })}
+          title={ask.action === "done" ? "ຢືນຢັນວ່າອໍເດີນີ້ເຮັດສຳເລັດແລ້ວ?" : "ຍົກເລີກອໍເດີນີ້?"}
+          confirmLabel={ask.action === "done" ? "ຢືນຢັນ" : "ຍົກເລີກອໍເດີ"}
+          tone={ask.action === "done" ? "primary" : "danger"}
+          busy={busy}
+          onClose={() => setAsk(null)}
+          onConfirm={() =>
+            ask.action === "done"
+              ? fulfill.mutate({ ids: ids(ask.bill), done: true }, { onSettled: () => setAsk(null) })
+              : cancel.mutate(ids(ask.bill), { onSettled: () => setAsk(null) })
+          }
         >
-          {confirm.lines.map((l) => `${l.item} × ${l.qty}`).join(", ")}
-          {confirm.note && <> · {confirm.note}</>}
+          <span className="block">{ask.bill.lines.map((l) => `${l.item} × ${l.qty}`).join(", ")} · {kip(ask.bill.total)}</span>
+          {ask.bill.note && <span className="block">{ask.bill.note}</span>}
+          {ask.action === "cancel" && <span className="mt-1.5 block font-semibold text-[#B42318]">ລາຍການອໍເດີນີ້ຈະຖືກລຶບອອກຈາກຍອດຂາຍ</span>}
         </ConfirmDialog>
       )}
     </main>
   );
 }
 
-function OrderCard({ bill: b, children }: { bill: OrderBill; children: ReactNode }) {
+/** Order bill: photos + details on the left, actions (children) stacked on the right. */
+function OrderCard({ bill: b, photos, children }: { bill: OrderBill; photos: Map<number, string[]>; children: ReactNode }) {
   // Days since the sale: helps spot orders that have waited long.
   const days = Math.floor((Date.parse(todayIso()) - Date.parse(b.soldOn)) / 86_400_000);
   return (
-    <li className="flex flex-col gap-2.5 rounded-2xl border border-adm-line bg-white p-3.5">
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <div className="text-xs text-[#6E6268]">
-            ສັ່ງ {fmtDay(b.soldOn)}
-            {!b.fulfilledAt && days > 0 && <span className={cx("ml-1.5 font-semibold", days >= 3 ? "text-[#B42318]" : "text-[#7A4B00]")}>· ລໍຖ້າ {days} ມື້</span>}
-          </div>
-          {b.note && <div className="mt-0.5 font-semibold">{b.note}</div>}
+    <li className="flex gap-3 rounded-2xl border border-adm-line bg-white p-3">
+      <div className="flex min-w-0 flex-1 flex-col gap-2">
+        <ul className="flex flex-col gap-2">
+          {b.lines.map((l) => (
+            <li key={l.id} className="flex items-center gap-2.5">
+              <span className="relative size-14 flex-none overflow-hidden rounded-xl bg-[#F4EEF0]">
+                {/* Custom items (no product) get the placeholder bouquet. */}
+                <ProductImage product={{ id: l.productId ?? l.id, images: (l.productId != null && photos.get(l.productId)) || [] }} />
+              </span>
+              <span className="min-w-0">
+                <span className="line-clamp-2 leading-tight font-bold">{l.item}</span>
+                <span className="text-sm text-[#7A4B00]">× {l.qty}</span>
+              </span>
+            </li>
+          ))}
+        </ul>
+        <div className="text-xs text-[#6E6268]">
+          ສັ່ງ {fmtDay(b.soldOn)}
+          {!b.fulfilledAt && days > 0 && <span className={cx("ml-1.5 font-semibold", days >= 3 ? "text-[#B42318]" : "text-[#7A4B00]")}>· ລໍຖ້າ {days} ມື້</span>}
         </div>
-        <div className="font-bold whitespace-nowrap">{kip(b.total)}</div>
+        {b.note && <div className="text-sm font-semibold">{b.note}</div>}
       </div>
-      <ul className="flex flex-col gap-1 rounded-xl bg-[#FFF7E8] px-3 py-2">
-        {b.lines.map((l) => (
-          <li key={l.id} className="flex justify-between gap-2 text-sm">
-            <span className="font-semibold">{l.item}</span>
-            <span className="text-[#7A4B00]">× {l.qty}</span>
-          </li>
-        ))}
-      </ul>
-      {children}
+      <div className="flex w-[104px] flex-none flex-col gap-2">
+        <div className="text-right font-bold whitespace-nowrap">{kip(b.total)}</div>
+        {children}
+      </div>
     </li>
   );
 }
