@@ -99,6 +99,8 @@ export function useSaleMutations() {
         // Readable number for the whole cart (#105). null = not the owner (RLS would refuse the insert too).
         const billNo = unwrap(await db().rpc("next_bill_no")) as number | null;
         if (billNo == null) throw new ApiError(403, "NOT_SHOP_OWNER");
+        const mixed = d.lines.some((l) => l.isOrder);
+        const now = new Date().toISOString();
         unwrap(
           await db()
             .from("sales")
@@ -114,6 +116,8 @@ export function useSaleMutations() {
                 unit_cost: l.unitCost,
                 is_order: l.isOrder,
                 due_on: l.isOrder ? d.dueOn : null,
+                // Mixed bill: ready lines go straight to "ລໍຖ້າສົ່ງ" and are delivered with the order lines.
+                prepared_at: !l.isOrder && mixed ? now : null,
                 note: d.note || null,
               })),
             ),
@@ -137,16 +141,18 @@ export function useSaleMutations() {
 
 /* ---------------- Made-to-order queue ---------------- */
 
-/** Group order lines into bills (old rows without a bill id are a bill on their own). */
+/** Lines in the delivery flow: order lines, and ready lines of a mixed bill (sold with prepared_at set). */
+const IN_FLOW = "is_order.eq.true,prepared_at.not.is.null";
+
+/** Group delivery-flow lines into bills (old rows without a bill id are a bill on their own). */
 function toBills(rows: Sale[]): OrderBill[] {
   const bills = new Map<string, OrderBill>();
   for (const s of rows) {
     const key = s.bill ?? `line-${s.id}`;
-    const stage = s.fulfilledAt ? "done" : s.preparedAt ? "waiting" : "prepare";
-    const b = bills.get(key) ?? { key, billNo: s.billNo, stage, soldOn: s.soldOn, dueOn: s.dueOn ?? s.soldOn, note: s.note, fulfilledAt: s.fulfilledAt, lines: [], total: 0 };
-    // A bill is only "waiting" once every order line is prepared.
-    if (stage === "prepare") b.stage = "prepare";
+    const b = bills.get(key) ?? { key, billNo: s.billNo, soldOn: s.soldOn, dueOn: s.soldOn, note: s.note, fulfilledAt: s.fulfilledAt, lines: [], toPrepare: [], total: 0 };
+    if (s.dueOn) b.dueOn = s.dueOn; // only order lines carry the pickup date
     b.lines.push(s);
+    if (!s.preparedAt) b.toPrepare.push(s);
     b.total += s.qty * s.unitPrice;
     bills.set(key, b);
   }
@@ -165,7 +171,7 @@ export const usePendingOrders = () =>
     queryKey: qk.sales.pending,
     queryFn: async () => {
       const rows = unwrap(
-        await db().from("sales").select(SALE_COLUMNS).eq("is_order", true).is("fulfilled_at", null).order("sold_on").order("id").limit(500),
+        await db().from("sales").select(SALE_COLUMNS).or(IN_FLOW).is("fulfilled_at", null).order("sold_on").order("id").limit(500),
       );
       return toBills(rows as unknown as Sale[]).sort(byDue);
     },
@@ -178,7 +184,7 @@ export const useFulfilledOrders = () =>
     queryKey: qk.sales.fulfilled,
     queryFn: async () => {
       const rows = unwrap(
-        await db().from("sales").select(SALE_COLUMNS).eq("is_order", true).not("fulfilled_at", "is", null).order("fulfilled_at", { ascending: false }).order("id").limit(60),
+        await db().from("sales").select(SALE_COLUMNS).not("fulfilled_at", "is", null).order("fulfilled_at", { ascending: false }).order("id").limit(60),
       );
       return toBills(rows as unknown as Sale[]).slice(0, 15);
     },
@@ -201,25 +207,25 @@ export const useBill = (billNo: number) =>
     queryFn: async () => unwrap(await db().from("sales").select(SALE_COLUMNS).eq("bill_no", billNo).order("id")) as unknown as Sale[],
   });
 
-/** Mark a bill's order lines delivered (or undo it). */
+/** Mark a whole bill delivered (or undo it): its order lines and its ready lines together. */
 export function useFulfillOrder() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async ({ ids, done }: { ids: number[]; done: boolean }) =>
-      one(unwrap(await db().from("sales").update({ fulfilled_at: done ? new Date().toISOString() : null }).in("id", ids).eq("is_order", true).select("id"))),
+      one(unwrap(await db().from("sales").update({ fulfilled_at: done ? new Date().toISOString() : null }).in("id", ids).or(IN_FLOW).not("prepared_at", "is", null).select("id"))),
     onSuccess: () => qc.invalidateQueries({ queryKey: qk.sales.all }),
   });
 }
 
 /**
- * Cancel a waiting order: its order lines are deleted, so they no longer count as sales.
- * Only lines still waiting can be cancelled (a finished order is never deleted here).
+ * Cancel (part of) an open bill: the given lines are deleted, so they no longer count as sales.
+ * Only lines still in the delivery flow and not delivered can go (a finished bill is never deleted here).
  */
 export function useCancelOrder() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (ids: number[]) =>
-      one(unwrap(await db().from("sales").delete().in("id", ids).eq("is_order", true).is("fulfilled_at", null).select("id"))),
+      one(unwrap(await db().from("sales").delete().in("id", ids).or(IN_FLOW).is("fulfilled_at", null).select("id"))),
     onSuccess: () => qc.invalidateQueries({ queryKey: qk.sales.all }),
   });
 }

@@ -436,10 +436,19 @@ const STAGES: { key: OrderStage; label: string }[] = [
 ];
 
 /** What each stage's confirm button does (the dialog text + the next stage). */
-const NEXT: Record<"prepare" | "waiting", { button: string; title: string; icon: "check" | "box" }> = {
+type OpenStage = "prepare" | "waiting";
+const NEXT: Record<OpenStage, { button: string; title: string; icon: "check" | "box" }> = {
   prepare: { button: "ຢືນຢັນ", title: "ຈັດກຽມສຳເລັດແລ້ວ? ຍ້າຍໄປ “ລໍຖ້າສົ່ງ”", icon: "check" },
-  waiting: { button: "ຢືນຢັນຈັດສົ່ງ", title: "ສົ່ງໃຫ້ລູກຄ້າແລ້ວ? ຍ້າຍໄປ “ສຳເລັດ”", icon: "box" },
+  waiting: { button: "ຢືນຢັນຈັດສົ່ງ", title: "ສົ່ງໃຫ້ລູກຄ້າແລ້ວ? ທຸກລາຍການໃນບິນນີ້ຍ້າຍໄປ “ສຳເລັດ”", icon: "box" },
 };
+
+/**
+ * Which lines of a bill a tab shows and acts on:
+ * - ຈັດກຽມ: only the order lines still to make (confirm / cancel just those);
+ * - ລໍຖ້າສົ່ງ: the whole bill (ready lines of a mixed bill wait here from the sale on), delivered together.
+ */
+const tabLines = (b: OrderBill, stage: OpenStage) => (stage === "prepare" ? b.toPrepare : b.lines);
+const inTab = (b: OrderBill, stage: OpenStage) => (stage === "prepare" ? b.toPrepare.length > 0 : b.lines.some((l) => l.preparedAt));
 
 function Orders() {
   const pending = usePendingOrders();
@@ -449,23 +458,24 @@ function Orders() {
   const fulfill = useFulfillOrder();
   const cancel = useCancelOrder();
   const [view, setView] = useState<OrderStage>("prepare");
-  const [ask, setAsk] = useState<{ bill: OrderBill; action: "next" | "cancel" } | null>(null);
+  const [ask, setAsk] = useState<{ bill: OrderBill; stage: OpenStage; action: "next" | "cancel" } | null>(null);
 
   const photos = useMemo(() => new Map((options.data ?? []).map((p) => [p.id, p.images])), [options.data]);
   const busy = prepare.isPending || fulfill.isPending || cancel.isPending;
-  const ids = (b: OrderBill) => b.lines.map((l) => l.id);
-  const inStage = (s: OrderStage) => (pending.data ?? []).filter((b) => b.stage === s);
+  const ids = (lines: Sale[]) => lines.map((l) => l.id);
+  const inStage = (s: OpenStage) => (pending.data ?? []).filter((b) => inTab(b, s));
   const counts = { prepare: inStage("prepare").length, waiting: inStage("waiting").length, done: 0 };
+  const askLines = ask ? tabLines(ask.bill, ask.stage) : [];
 
   const confirm = () => {
     if (!ask) return;
     const close = { onSettled: () => setAsk(null) };
-    if (ask.action === "cancel") cancel.mutate(ids(ask.bill), close);
-    else if (ask.bill.stage === "prepare") prepare.mutate({ ids: ids(ask.bill), done: true }, close);
-    else fulfill.mutate({ ids: ids(ask.bill), done: true }, close);
+    if (ask.action === "cancel") cancel.mutate(ids(askLines), close);
+    else if (ask.stage === "prepare") prepare.mutate({ ids: ids(askLines), done: true }, close);
+    else if (!ask.bill.toPrepare.length) fulfill.mutate({ ids: ids(askLines), done: true }, close);
   };
 
-  const list = (bills: OrderBill[], stage: "prepare" | "waiting") =>
+  const list = (bills: OrderBill[], stage: OpenStage) =>
     bills.length ? (
       dueGroups(bills).map((g) => (
         <section key={g.key} className="flex flex-col gap-2">
@@ -475,18 +485,22 @@ function Orders() {
             <span>{g.bills.length} ບິນ</span>
           </h2>
           <ul className="flex flex-col gap-2">
-            {g.bills.map((b) => (
-              <OrderCard key={b.key} bill={b} photos={photos}>
-                <button type="button" disabled={busy} onClick={() => setAsk({ bill: b, action: "next" })} className={cx("btn min-h-11 flex-1 gap-1 rounded-xl px-2 text-sm text-white", stage === "prepare" ? "bg-[#1E9E5A]" : "bg-adm")}>
-                  <Icon name={NEXT[stage].icon} size={18} />
-                  {NEXT[stage].button}
+            {g.bills.map((b) => {
+              // Delivery waits until every order line of the bill is made.
+              const blocked = stage === "waiting" && b.toPrepare.length > 0;
+              return (
+              <OrderCard key={b.key} bill={b} lines={tabLines(b, stage)} photos={photos} stage={stage}>
+                <button type="button" disabled={busy || blocked} onClick={() => setAsk({ bill: b, stage, action: "next" })} className={cx("btn min-h-11 flex-1 gap-1 rounded-xl px-2 text-sm text-white disabled:opacity-100", blocked ? "bg-[#B9AEB3]" : stage === "prepare" ? "bg-[#1E9E5A]" : "bg-adm")}>
+                  <Icon name={blocked ? "lock" : NEXT[stage].icon} size={18} />
+                  {blocked ? `ລໍຖ້າຈັດກຽມອີກ ${b.toPrepare.length} ລາຍການ` : NEXT[stage].button}
                 </button>
-                <button type="button" disabled={busy} onClick={() => setAsk({ bill: b, action: "cancel" })} className="btn min-h-11 flex-1 gap-1 rounded-xl border-2 border-[#B42318] bg-white px-2 text-sm text-[#B42318]">
+                <button type="button" disabled={busy} onClick={() => setAsk({ bill: b, stage, action: "cancel" })} className="btn min-h-11 flex-1 gap-1 rounded-xl border-2 border-[#B42318] bg-white px-2 text-sm text-[#B42318]">
                   <Icon name="close" size={18} />
                   ຍົກເລີກ
                 </button>
               </OrderCard>
-            ))}
+              );
+            })}
           </ul>
         </section>
       ))
@@ -523,10 +537,10 @@ function Orders() {
         ) : fulfilled.data.length ? (
           <ul className="flex flex-col gap-2">
             {fulfilled.data.map((b) => (
-              <OrderCard key={b.key} bill={b} photos={photos}>
+              <OrderCard key={b.key} bill={b} lines={b.lines} photos={photos}>
                 <span className="flex flex-1 items-center text-xs font-semibold text-[#14633A]">✓ ສົ່ງແລ້ວ {b.fulfilledAt && fmtDay(b.fulfilledAt.slice(0, 10))}</span>
                 {/* Undo a mistaken confirm: the bill goes back to "waiting for delivery". */}
-                <button type="button" disabled={busy} onClick={() => fulfill.mutate({ ids: ids(b), done: false })} className="btn min-h-10 rounded-xl border border-adm-line bg-white px-3 text-xs font-semibold text-[#6E6268]">
+                <button type="button" disabled={busy} onClick={() => fulfill.mutate({ ids: ids(b.lines), done: false })} className="btn min-h-10 rounded-xl border border-adm-line bg-white px-3 text-xs font-semibold text-[#6E6268]">
                   ກັບໄປລໍຖ້າສົ່ງ
                 </button>
               </OrderCard>
@@ -546,46 +560,61 @@ function Orders() {
 
       {ask && (
         <ConfirmDialog
-          title={ask.action === "cancel" ? `ຍົກເລີກອໍເດີ ບິນ #${ask.bill.billNo}?` : NEXT[ask.bill.stage === "prepare" ? "prepare" : "waiting"].title}
-          confirmLabel={ask.action === "cancel" ? "ຍົກເລີກອໍເດີ" : NEXT[ask.bill.stage === "prepare" ? "prepare" : "waiting"].button}
+          title={ask.action === "cancel" ? `ຍົກເລີກອໍເດີ ບິນ #${ask.bill.billNo}?` : NEXT[ask.stage].title}
+          confirmLabel={ask.action === "cancel" ? "ຍົກເລີກອໍເດີ" : NEXT[ask.stage].button}
           tone={ask.action === "cancel" ? "danger" : "primary"}
           busy={busy}
           onClose={() => setAsk(null)}
           onConfirm={confirm}
         >
           <span className="block font-semibold">ບິນ #{ask.bill.billNo}</span>
-          <span className="block">{ask.bill.lines.map((l) => `${l.item} × ${l.qty}`).join(", ")} · {kip(ask.bill.total)}</span>
+          <span className="block">{askLines.map((l) => `${l.item} × ${l.qty}`).join(", ")} · {kip(sum(askLines))}</span>
           {ask.bill.note && <span className="block">{ask.bill.note}</span>}
-          {ask.action === "cancel" && <span className="mt-1.5 block font-semibold text-[#B42318]">ລາຍການອໍເດີນີ້ຈະຖືກລຶບອອກຈາກຍອດຂາຍ</span>}
+          {ask.action === "cancel" && <span className="mt-1.5 block font-semibold text-[#B42318]">ລາຍການເຫຼົ່ານີ້ຈະຖືກລຶບອອກຈາກຍອດຂາຍ</span>}
         </ConfirmDialog>
       )}
     </main>
   );
 }
 
-/** Order bill: bill number, photos + details on top, actions (children) side by side underneath. */
-function OrderCard({ bill: b, photos, children }: { bill: OrderBill; photos: Map<number, string[]>; children: ReactNode }) {
+const sum = (lines: Sale[]) => lines.reduce((t, l) => t + l.qty * l.unitPrice, 0);
+
+/**
+ * Order bill: bill number, photos + details of `lines` on top, actions (children) side by side underneath.
+ * In "ລໍຖ້າສົ່ງ" an order line not made yet is greyed out; in "ຈັດກຽມ" a note says what is already waiting.
+ */
+function OrderCard({ bill: b, lines, photos, stage, children }: { bill: OrderBill; lines: Sale[]; photos: Map<number, string[]>; stage?: OpenStage; children: ReactNode }) {
   const late = b.fulfilledAt ? 0 : daysBetween(b.dueOn, todayIso()); // > 0 = past the pickup date
+  const elsewhere = stage === "prepare" ? b.lines.length - lines.length : 0; // ready lines waiting in the other tab
   return (
     <li className="lift flex flex-col gap-2.5 rounded-2xl border border-adm-line bg-white p-3 hover:border-adm/40">
       <div className="flex items-center justify-between gap-2">
         <span className="rounded-lg bg-adm-soft px-2 py-0.5 text-sm font-bold text-adm-ink">ບິນ #{b.billNo}</span>
-        <span className="font-bold whitespace-nowrap">{kip(b.total)}</span>
+        <span className="font-bold whitespace-nowrap">{kip(sum(lines))}</span>
       </div>
       <ul className="flex flex-col gap-2">
-        {b.lines.map((l) => (
-          <li key={l.id} className="flex items-center gap-2.5">
+        {lines.map((l) => (
+          <li key={l.id} className={cx("flex items-center gap-2.5", stage === "waiting" && !l.preparedAt && "opacity-55")}>
             <span className="relative size-14 flex-none overflow-hidden rounded-xl bg-[#F4EEF0]">
               {/* Custom items (no product) get the placeholder bouquet. */}
               <ProductImage product={{ id: l.productId ?? l.id, images: (l.productId != null && photos.get(l.productId)) || [] }} />
             </span>
             <span className="min-w-0">
               <span className="line-clamp-2 leading-tight font-bold">{l.item}</span>
-              <span className="text-sm text-[#7A4B00]">× {l.qty}</span>
+              <span className="flex flex-wrap items-center gap-1.5 text-sm text-[#7A4B00]">
+                × {l.qty}
+                {/* Mixed bill: say which lines are still being made and which were sold ready. */}
+                {stage === "waiting" && b.lines.length > 1 && (
+                  <span className={cx("rounded-full px-2 py-0.5 text-[11px] font-semibold", !l.preparedAt ? "bg-[#FFF1D6] text-[#7A4B00]" : "bg-[#E3F4EA] text-[#14633A]")}>
+                    {!l.preparedAt ? "ກຳລັງຈັດກຽມ" : "ພ້ອມແລ້ວ"}
+                  </span>
+                )}
+              </span>
             </span>
           </li>
         ))}
       </ul>
+      {elsewhere > 0 && <p className="rounded-lg bg-[#E4ECFB] px-2.5 py-1.5 text-xs text-[#1D4A9E]">ບິນນີ້ມີອີກ {elsewhere} ລາຍການພ້ອມແລ້ວ ລໍຖ້າຢູ່ແຖບ “ລໍຖ້າສົ່ງ” · ສົ່ງພ້ອມກັນ</p>}
       <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[#6E6268]">
         <span className="font-semibold text-[#2B2226]">ສົ່ງ {fmtDay(b.dueOn)}</span>
         {late > 0 && <span className="font-bold text-[#B42318]">ກາຍກຳນົດ {late} ມື້</span>}
@@ -661,7 +690,12 @@ function Tile({ label, value, sub, strong, tone }: { label: string; value: strin
 
 /** Status chip of a sale line (in the sales list and the bill detail). */
 function lineStatus(s: Sale): { label: string; tone: string } {
-  if (!s.isOrder) return { label: "ຂາຍແລ້ວ", tone: "bg-[#F4EEF0] text-[#6E6268]" };
+  if (!s.isOrder) {
+    // A ready line of a mixed bill follows the bill's delivery; a plain counter sale is just sold.
+    if (!s.preparedAt) return { label: "ຂາຍແລ້ວ", tone: "bg-[#F4EEF0] text-[#6E6268]" };
+    if (s.fulfilledAt) return { label: "ພ້ອມສົ່ງ · ສຳເລັດ", tone: "bg-[#E3F4EA] text-[#14633A]" };
+    return { label: "ພ້ອມສົ່ງ · ລໍຖ້າສົ່ງ", tone: "bg-[#E4ECFB] text-[#1D4A9E]" };
+  }
   if (s.fulfilledAt) return { label: "ອໍເດີ · ສຳເລັດ", tone: "bg-[#E3F4EA] text-[#14633A]" };
   if (s.preparedAt) return { label: "ອໍເດີ · ລໍຖ້າສົ່ງ", tone: "bg-[#E4ECFB] text-[#1D4A9E]" };
   return { label: "ອໍເດີ · ຈັດກຽມ", tone: "bg-[#FFF1D6] text-[#7A4B00]" };
@@ -733,7 +767,7 @@ function BillDetail({ billNo, onClose }: { billNo: number; onClose: () => void }
   const first = lines[0];
   const total = lines.reduce((s, l) => s + l.qty * l.unitPrice, 0);
   const cost = lines.reduce((s, l) => s + l.qty * (l.unitCost ?? 0), 0);
-  const due = lines.find((l) => l.isOrder)?.dueOn;
+  const due = lines.find((l) => l.dueOn)?.dueOn;
 
   return (
     <dialog

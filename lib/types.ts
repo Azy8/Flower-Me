@@ -114,8 +114,23 @@ export type Sale = {
 /** Order stage: being prepared → ready, waiting for pickup / delivery → delivered. */
 export type OrderStage = "prepare" | "waiting" | "done";
 
-/** Lines of one bill that are made to order (the "ອໍເດີ" tab). */
-export type OrderBill = { key: string; billNo: number; stage: OrderStage; soldOn: string; /** pickup / delivery date (sale date for old orders) */ dueOn: string; note: string | null; fulfilledAt: string | null; lines: Sale[]; total: number };
+/**
+ * One bill in the delivery flow (the "ອໍເດີ" tab): its order lines plus, in a mixed bill, its
+ * ພ້ອມສົ່ງ lines (sold ready, so they wait for delivery straight away).
+ */
+export type OrderBill = {
+  key: string;
+  billNo: number;
+  soldOn: string;
+  /** pickup / delivery date (sale date for old orders) */
+  dueOn: string;
+  note: string | null;
+  fulfilledAt: string | null;
+  lines: Sale[];
+  /** order lines still to make: the bill can only be delivered once this is empty */
+  toPrepare: Sale[];
+  total: number;
+};
 
 /** A material purchase (history only, no stock). Unit cost = total / qty. */
 export type Purchase = {
