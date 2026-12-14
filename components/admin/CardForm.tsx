@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { BackHeader } from "@/components/admin/AdminShell";
+import { DateInput } from "@/components/admin/DateInput";
 import { applyServerErrors, Field, FormError } from "@/components/admin/form";
 import { ImagePicker } from "@/components/admin/ImagePicker";
 import { QrPanel } from "@/components/admin/QrPanel";
@@ -71,7 +72,7 @@ export function CardForm({ card }: { card?: Card }) {
 
       <Field label="ວັນສຳຄັນ (ສະແດງໃນກາດ)" hint="ຖ້າບໍ່ເລືອກຈະສະແດງວັນທີ່ສ້າງແທນ">
         <span className="flex gap-2">
-          <input type="date" className="field flex-1" {...register("eventDate")} />
+          <Controller control={control} name="eventDate" render={({ field }) => <DateInput className="flex-1" value={field.value ?? ""} onChange={field.onChange} />} />
           {eventDate && <button type="button" onClick={() => setValue("eventDate", "", { shouldDirty: true })} className="btn-outline min-h-[50px] rounded-xl px-4 text-sm">ລ້າງຂໍ້ມູນ</button>}
         </span>
       </Field>

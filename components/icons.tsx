@@ -32,6 +32,7 @@ const paths = {
   external: "M14 4h6v6M20 4l-9 9M18 14v6H4V6h6",
   mail: "M3 6h18v12H3zM3 6l9 7 9-7",
   cart: "M3 4h2l2.4 11h10.8L21 7H6.2M10 20h.01M17 20h.01",
+  calendar: "M4 6h16v15H4zM4 10h16M8 3v4M16 3v4",
   receipt: "M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6M9 16h3",
 } as const;
 

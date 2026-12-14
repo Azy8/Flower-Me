@@ -2,6 +2,7 @@
 
 import { cx } from "@/lib/format";
 import { todayIso } from "@/lib/schemas";
+import { DateInput } from "./DateInput";
 
 export type Range = { preset: Preset; from: string; to: string };
 type Preset = "today" | "month" | "lastMonth" | "custom";
@@ -41,12 +42,12 @@ export function RangePicker({ value, onChange, presets = PRESETS.map(([p]) => p)
         <div className="flex items-center gap-2">
           <label className="min-w-0 flex-1">
             <span className="sr-only">ຈາກວັນທີ</span>
-            <input type="date" className="field" value={value.from} max={value.to} onChange={(e) => e.target.value && onChange({ ...value, from: e.target.value })} />
+            <DateInput value={value.from} max={value.to} onChange={(v) => v && onChange({ ...value, from: v })} />
           </label>
           <span className="text-[#6E6268]">–</span>
           <label className="min-w-0 flex-1">
             <span className="sr-only">ຫາວັນທີ</span>
-            <input type="date" className="field" value={value.to} min={value.from} onChange={(e) => e.target.value && onChange({ ...value, to: e.target.value })} />
+            <DateInput value={value.to} min={value.from} onChange={(v) => v && onChange({ ...value, to: v })} />
           </label>
         </div>
       )}

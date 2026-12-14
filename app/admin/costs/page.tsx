@@ -2,8 +2,9 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useState } from "react";
-import { useForm, useWatch } from "react-hook-form";
+import { Controller, useForm, useWatch } from "react-hook-form";
 import { ConfirmDialog } from "@/components/admin/ConfirmDialog";
+import { DateInput } from "@/components/admin/DateInput";
 import { Field, FormError, LoadError } from "@/components/admin/form";
 import { Pager } from "@/components/admin/Pager";
 import { fmtDay, presetRange, RangePicker, type Range } from "@/components/admin/RangePicker";
@@ -11,7 +12,7 @@ import { Icon } from "@/components/icons";
 import { Loading } from "@/components/Loading";
 import { cx, kip } from "@/lib/format";
 import { perUnit, usePurchaseMutations, usePurchases, usePurchaseTotal } from "@/lib/query/sales";
-import { purchaseDefaults, PurchaseSchema, type PurchaseOutput } from "@/lib/schemas";
+import { purchaseDefaults, PurchaseSchema, todayIso, type PurchaseOutput } from "@/lib/schemas";
 import type { Purchase } from "@/lib/types";
 import { useDebounced } from "@/lib/use-debounced";
 
@@ -133,7 +134,7 @@ function PurchaseForm({ purchase, onDone }: { purchase?: Purchase; onDone: () =>
         </div>
         <div className="min-w-0 flex-1">
           <Field label="ວັນທີຊື້" error={errors.boughtOn?.message}>
-            <input type="date" className="field" aria-invalid={!!errors.boughtOn} {...register("boughtOn")} />
+            <Controller control={control} name="boughtOn" render={({ field }) => <DateInput value={field.value ?? ""} max={todayIso()} invalid={!!errors.boughtOn} onChange={(v) => v && field.onChange(v)} />} />
           </Field>
         </div>
       </div>

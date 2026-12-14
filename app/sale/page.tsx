@@ -6,6 +6,7 @@ import { useForm } from "react-hook-form";
 import { BackHeader } from "@/components/admin/AdminShell";
 import { ConfirmDialog } from "@/components/admin/ConfirmDialog";
 import { CountBadge } from "@/components/admin/CountBadge";
+import { DateInput } from "@/components/admin/DateInput";
 import { Field, FormError, LoadError } from "@/components/admin/form";
 import { Pager } from "@/components/admin/Pager";
 import { fmtDay, presetRange, RangePicker, type Range } from "@/components/admin/RangePicker";
@@ -326,7 +327,7 @@ function CartSheet({ cart, setCart, onClose, onSaved }: { cart: Line[]; setCart:
         <div className="flex gap-2.5">
           <label className="flex min-w-0 flex-1 flex-col gap-1.5">
             <span className="label">ວັນທີຂາຍ</span>
-            <input type="date" className="field" value={soldOn} max={todayIso()} onChange={(e) => e.target.value && setSoldOn(e.target.value)} />
+            <DateInput value={soldOn} max={todayIso()} onChange={(v) => v && setSoldOn(v)} />
           </label>
           <label className="flex min-w-0 flex-[1.4] flex-col gap-1.5">
             <span className="label">ໝາຍເຫດ · ບໍ່ບັງຄັບ</span>
@@ -336,7 +337,7 @@ function CartSheet({ cart, setCart, onClose, onSaved }: { cart: Line[]; setCart:
         {cart.some(lineIsOrder) && (
           <label className="flex flex-col gap-1.5 rounded-xl bg-[#FFF7E8] p-3">
             <span className="label text-[#7A4B00]">ວັນທີຮັບ / ສົ່ງອໍເດີ</span>
-            <input type="date" className="field" value={dueOn} min={soldOn} onChange={(e) => e.target.value && setDueOn(e.target.value)} />
+            <DateInput value={dueOn} min={soldOn} onChange={(v) => v && setDueOn(v)} />
             <span className="hint">ໃນແທັບ “ອໍເດີ” ຈະຈັດລຽງຕາມມື້ນີ້ · ອໍເດີຂອງມື້ນີ້ຢູ່ເທິງສຸດ</span>
           </label>
         )}

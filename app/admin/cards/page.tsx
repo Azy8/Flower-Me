@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { DateInput } from "@/components/admin/DateInput";
 import { LoadError } from "@/components/admin/form";
 import { Pager } from "@/components/admin/Pager";
 import { ListSkeleton } from "@/components/admin/Skeleton";
@@ -42,8 +43,8 @@ export default function CardsPage() {
       </div>
 
       <div className="flex items-end gap-2 rounded-2xl border border-adm-line bg-white p-3">
-        <label className="flex min-w-0 flex-1 flex-col gap-1 text-xs text-[#6E6268]">ຈາກວັນທີ<input type="date" className="field min-h-11" value={f.from} onChange={(e) => filter({ from: e.target.value })} /></label>
-        <label className="flex min-w-0 flex-1 flex-col gap-1 text-xs text-[#6E6268]">ຫາວັນທີ<input type="date" className="field min-h-11" value={f.to} onChange={(e) => filter({ to: e.target.value })} /></label>
+        <label className="flex min-w-0 flex-1 flex-col gap-1 text-xs text-[#6E6268]">ຈາກວັນທີ<DateInput small value={f.from ?? ""} max={f.to || undefined} onChange={(from) => filter({ from })} /></label>
+        <label className="flex min-w-0 flex-1 flex-col gap-1 text-xs text-[#6E6268]">ຫາວັນທີ<DateInput small value={f.to ?? ""} min={f.from || undefined} onChange={(to) => filter({ to })} /></label>
         {(f.from || f.to) && <button type="button" onClick={() => filter({ from: "", to: "" })} className="min-h-11 cursor-pointer rounded-xl px-3 text-sm font-semibold text-adm">ລ້າງ</button>}
       </div>
 
