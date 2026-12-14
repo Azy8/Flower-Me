@@ -91,7 +91,7 @@ function ProductDialog({ shop, product: p, arch, onClose }: { shop: PublicShop; 
       </div>
 
       {/* Details scroll; the contact bar below stays visible. */}
-      <div className="min-h-0 flex-1 overflow-y-auto px-5 pt-4 pb-3">
+      <div className="min-h-0 flex-auto overflow-y-auto px-5 pt-4 pb-3">
         {category && <div className="text-[13px] text-muted">{category}</div>}
         <AvailabilityBadge value={p.availability} className="mt-1 text-[13px]" />
         <div className="mt-0.5 flex items-baseline justify-between gap-3">

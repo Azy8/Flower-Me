@@ -29,7 +29,7 @@ export function ThemePicker({ shop, onClose, onApply }: Props) {
           </div>
           <button type="button" aria-label="ປິດ" onClick={onClose} className="grid size-11 cursor-pointer place-items-center rounded-full bg-adm-soft text-adm-ink"><Icon name="close" /></button>
         </div>
-        <div className="grid min-h-0 flex-1 grid-cols-2 gap-3 overflow-y-auto px-4 pt-1 pb-3 sm:grid-cols-3 md:grid-cols-4">
+        <div className="grid min-h-0 flex-auto grid-cols-2 gap-3 overflow-y-auto px-4 pt-1 pb-3 sm:grid-cols-3 md:grid-cols-4">
           {THEME_KEYS.map((key) => (
             <div key={key} className={cx("relative rounded-2xl border-[3px] p-2", picked === key ? "border-adm bg-adm-soft" : "border-[#EADFE3] bg-white")}>
               <ThemePreview shop={{ ...shop, theme: key }} width={148} height={210} />

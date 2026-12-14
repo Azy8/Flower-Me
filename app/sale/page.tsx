@@ -286,7 +286,7 @@ function CartSheet({ cart, setCart, onClose, onSaved }: { cart: Line[]; setCart:
         <button type="button" aria-label="ປິດ" onClick={() => ref.current?.close()} className="grid size-11 cursor-pointer place-items-center rounded-full"><Icon name="close" /></button>
       </div>
 
-      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-3">
+      <div className="flex min-h-0 flex-auto flex-col gap-3 overflow-y-auto px-4 py-3">
         <ul className="flex flex-col divide-y divide-adm-line">
           {cart.map((l) => (
             <li key={l.key} className="row-hover -mx-2 flex flex-col gap-2 rounded-xl px-2 py-2.5">
@@ -811,7 +811,7 @@ function BillDetail({ billNo, onClose }: { billNo: number; onClose: () => void }
         <LoadError onRetry={() => bill.refetch()} />
       ) : first ? (
         <>
-          <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-3">
+          <div className="flex min-h-0 flex-auto flex-col gap-3 overflow-y-auto px-4 py-3">
             <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
               <dt className="text-[#6E6268]">ວັນທີຂາຍ</dt>
               <dd className="font-semibold">{fmtDay(first.soldOn)}</dd>
