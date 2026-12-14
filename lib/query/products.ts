@@ -90,6 +90,7 @@ export function useSaveProduct() {
   const qc = useQueryClient();
   const invalidate = useInvalidateProducts();
   return useMutation({
+    meta: { success: "ບັນທຶກສິນຄ້າແລ້ວ" },
     mutationFn: async ({ id, data }: { id?: number; data: ProductOutput }) => {
       const table = db().from("products");
       const res = id
@@ -115,6 +116,7 @@ export function useSaveProduct() {
 export function useDeleteProduct() {
   const invalidate = useInvalidateProducts();
   return useMutation({
+meta: { success: "ລຶບສິນຄ້າແລ້ວ" },
     mutationFn: async (id: number) => {
       const rows = unwrap(await db().from("products").delete().eq("id", id).select("images"));
       if (!rows.length) throw new ApiError(404, "NOT_FOUND");
@@ -132,6 +134,7 @@ export function useToggleVisible() {
   const qc = useQueryClient();
   const invalidate = useInvalidateProducts();
   return useMutation({
+    meta: { success: (v) => ((v as { visible: boolean }).visible ? "ສະແດງສິນຄ້າໃນໜ້າຮ້ານແລ້ວ" : "ເຊື່ອງສິນຄ້າແລ້ວ") },
     mutationFn: async ({ id, visible }: { id: number; visible: boolean }) => {
       const rows = unwrap(await db().from("products").update({ visible }).eq("id", id).select("id"));
       if (!rows.length) throw new ApiError(404, "NOT_FOUND");
@@ -169,10 +172,12 @@ export function useCategoryMutations() {
   const opts = { onSuccess: invalidate };
   return {
     add: useMutation({
+      meta: { success: "ເພີ່ມໝວດໝູ່ແລ້ວ" },
       mutationFn: async (c: { name: string; sort: number }) => void unwrap(await db().from("categories").insert(c)),
       ...opts,
     }),
     rename: useMutation({
+      meta: { success: "ປ່ຽນຊື່ໝວດໝູ່ແລ້ວ" },
       mutationFn: async ({ id, name }: { id: number; name: string }) => one(unwrap(await db().from("categories").update({ name }).eq("id", id).select("id"))),
       ...opts,
     }),
@@ -181,6 +186,7 @@ export function useCategoryMutations() {
       ...opts,
     }),
     remove: useMutation({
+meta: { success: "ລຶບໝວດໝູ່ແລ້ວ" },
       mutationFn: async (id: number) => {
         // Refuse while products still use it (the foreign key also enforces this in the database).
         const { count } = await db().from("products").select("id", { count: "exact", head: true }).eq("category_id", id);

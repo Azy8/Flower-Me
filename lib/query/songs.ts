@@ -52,6 +52,7 @@ function useInvalidateSongs() {
 export function useUploadSong() {
   const invalidate = useInvalidateSongs();
   return useMutation({
+    meta: { success: "ອັບໂຫຼດເພງແລ້ວ" },
     mutationFn: async ({ file, title, startSec, endSec, duration }: SongUploadOutput & { duration?: number }) => {
       const name = await uploadAudio(file);
       const res = await db()
@@ -69,6 +70,7 @@ export function useUploadSong() {
 export function useSaveSong() {
   const invalidate = useInvalidateSongs();
   return useMutation({
+    meta: { success: "ບັນທຶກເພງແລ້ວ" },
     mutationFn: async ({ id, data }: { id: number; data: SongEditOutput }) => {
       const rows = unwrap(await db().from("songs").update({ title: data.title, start_sec: data.startSec, end_sec: data.endSec }).eq("id", id).select("id"));
       if (!rows.length) throw new ApiError(404, "NOT_FOUND");
@@ -81,6 +83,7 @@ export function useSaveSong() {
 export function useDeleteSong() {
   const invalidate = useInvalidateSongs();
   return useMutation({
+    meta: { success: "ລຶບເພງແລ້ວ" },
     mutationFn: async (id: number) => {
       const rows = unwrap(await db().from("songs").delete().eq("id", id).select("file"));
       if (!rows.length) throw new ApiError(404, "NOT_FOUND");

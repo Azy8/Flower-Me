@@ -373,3 +373,14 @@ html:has(dialog[open]) {
     }
   }
 }
+
+/* Toasts slide down from the top edge (components/Toaster.tsx). */
+@keyframes toast-in {
+  from { transform: translateY(-120%); opacity: 0; }
+}
+@utility animate-toast-in {
+  animation: toast-in 0.4s cubic-bezier(0.2, 0.9, 0.3, 1.15) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .animate-toast-in { animation: fade-in 0.2s ease-out both; }
+}

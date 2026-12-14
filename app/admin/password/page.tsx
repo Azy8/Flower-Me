@@ -6,9 +6,10 @@ import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { BackHeader } from "@/components/admin/AdminShell";
 import { Field, FormError } from "@/components/admin/form";
-import { ApiError, FIELD_MESSAGES, toApiError } from "@/lib/api";
+import { ApiError, errorMessage, FIELD_MESSAGES, toApiError } from "@/lib/api";
 import { ChangePasswordSchema, type ChangePasswordInput } from "@/lib/schemas";
 import { db } from "@/lib/supabase";
+import { toast } from "@/lib/toast";
 
 /**
  * Supabase Auth password change. The current password is checked first by signing in with it
@@ -35,7 +36,6 @@ const EMPTY = { current: "", password: "", confirm: "" };
 
 /** Change the owner's password. Other signed-in devices are signed out; this one stays signed in. */
 export default function PasswordPage() {
-  const [saved, setSaved] = useState(false);
   const [failure, setFailure] = useState<unknown>(null); // network / unexpected error
   const { register, handleSubmit, setError, reset, formState: { errors, isSubmitting } } = useForm({
     resolver: zodResolver(ChangePasswordSchema),
@@ -43,18 +43,20 @@ export default function PasswordPage() {
   });
 
   const onSubmit = async ({ current, password }: ChangePasswordInput) => {
-    setSaved(false);
     setFailure(null);
     try {
       await changePassword(current, password);
       reset(EMPTY);
-      setSaved(true);
+      toast.success("ປ່ຽນລະຫັດຜ່ານແລ້ວ");
     } catch (e) {
       // API field names are current / next ("next" is "password" in this form).
       const f = e instanceof ApiError ? e.fields : undefined;
       if (f?.current) setError("current", { message: FIELD_MESSAGES[f.current[0]] });
       else if (f?.next) setError("password", { message: FIELD_MESSAGES[f.next[0]] });
-      else setFailure(e);
+      else {
+        setFailure(e);
+        toast.error(errorMessage(e));
+      }
     }
   };
 
@@ -75,7 +77,6 @@ export default function PasswordPage() {
           <p className="hint">ຢ່າງໜ້ອຍ 10 ຕົວອັກສອນ. ຫຼັງປ່ຽນແລ້ວ ອຸປະກອນອື່ນທີ່ເຂົ້າສູ່ລະບົບໄວ້ຈະຖືກອອກຈາກລະບົບ.</p>
         </div>
         <FormError error={failure} />
-        {saved && <p role="status" className="rounded-xl bg-[#E7F5EE] px-3.5 py-2.5 text-sm text-[#146C43]">ປ່ຽນລະຫັດຜ່ານແລ້ວ ✓</p>}
         <button disabled={isSubmitting} className="btn-primary text-[17px]">{isSubmitting ? "ກຳລັງບັນທຶກ…" : "ບັນທຶກລະຫັດຜ່ານໃໝ່"}</button>
         <p className="hint text-center">
           ລືມລະຫັດຜ່ານປັດຈຸບັນ? ອອກຈາກລະບົບ ແລ້ວໃຊ້ <Link href="/forgot-password" className="font-semibold text-adm underline">ລືມລະຫັດຜ່ານ</Link>

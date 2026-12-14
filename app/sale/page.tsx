@@ -19,6 +19,7 @@ import { AVAILABILITY_LABEL, cx, kip } from "@/lib/format";
 import { useCategories } from "@/lib/query/products";
 import { useBill, useCancelOrder, useFulfilledOrders, useFulfillOrder, usePrepareOrder, usePendingOrders, useProductOptions, useSaleMutations, useSales, useSalesSummary, type ProductOption } from "@/lib/query/sales";
 import { CheckoutSchema, CustomItemSchema, todayIso, type CartLineValue, type CustomItemOutput } from "@/lib/schemas";
+import { toast } from "@/lib/toast";
 import type { Availability, OrderBill, OrderStage, Sale } from "@/lib/types";
 import { useDebounced } from "@/lib/use-debounced";
 
@@ -71,7 +72,6 @@ function Pos({ cart, setCart, onOrders }: { cart: Line[]; setCart: (f: (c: Line[
   const [cat, setCat] = useState<number | "all">("all");
   const [custom, setCustom] = useState(false);
   const [sheet, setSheet] = useState(false);
-  const [done, setDone] = useState<{ text: string; orders: number } | null>(null);
 
   const search = useDebounced(q.trim().toLowerCase(), 150);
   const products = useMemo(
@@ -81,7 +81,6 @@ function Pos({ cart, setCart, onOrders }: { cart: Line[]; setCart: (f: (c: Line[
   const inCart = (id: number) => cart.find((l) => l.productId === id)?.qty ?? 0;
 
   const add = (p: ProductOption) => {
-    setDone(null);
     setCart((c) =>
       c.some((l) => l.productId === p.id)
         ? c.map((l) => (l.productId === p.id ? { ...l, qty: Math.min(9999, l.qty + 1) } : l))
@@ -89,7 +88,6 @@ function Pos({ cart, setCart, onOrders }: { cart: Line[]; setCart: (f: (c: Line[
     );
   };
   const addCustom = (d: CustomItemOutput) => {
-    setDone(null);
     setCart((c) => [...c, { key: `c${Date.now()}`, productId: null, item: d.item, qty: 1, unitPrice: d.unitPrice, unitCost: d.unitCost, availability: null }]);
     setCustom(false);
   };
@@ -99,18 +97,6 @@ function Pos({ cart, setCart, onOrders }: { cart: Line[]; setCart: (f: (c: Line[
 
   return (
     <main className="flex flex-col gap-3 px-4 pt-3 pb-32">
-      {done && (
-        <p role="status" className="flex items-center gap-2 rounded-xl bg-[#E3F4EA] px-3.5 py-2.5 text-sm font-semibold text-[#14633A]">
-          <Icon name="check" size={18} />
-          <span className="flex-1">ບັນທຶກການຂາຍແລ້ວ {done.text}</span>
-          {done.orders > 0 && (
-            <button type="button" onClick={onOrders} className="cursor-pointer rounded-full bg-white px-3 py-1 text-xs font-bold text-[#7A4B00]">
-              {done.orders} ລາຍການ ໄປແທັບອໍເດີ ›
-            </button>
-          )}
-        </p>
-      )}
-
       <label className="flex h-[50px] items-center gap-2.5 rounded-[14px] border-2 border-adm-line bg-white px-3.5 text-[#6E6268]">
         <Icon name="search" />
         <span className="sr-only">ຄົ້ນຫາສິນຄ້າ</span>
@@ -201,8 +187,8 @@ function Pos({ cart, setCart, onOrders }: { cart: Line[]; setCart: (f: (c: Line[
           onSaved={(summary: { text: string; orders: number }) => {
             setCart(() => []);
             setSheet(false);
-            setDone(summary);
-            window.scrollTo({ top: 0, behavior: "smooth" });
+            // Slides down at the top; with order lines it offers a shortcut to the orders tab.
+            toast.success(`ບັນທຶກການຂາຍແລ້ວ ${summary.text}`, summary.orders > 0 ? { label: `${summary.orders} ອໍເດີ ›`, onClick: onOrders } : undefined);
           }}
         />
       )}
@@ -273,7 +259,11 @@ function CartSheet({ cart, setCart, onClose, onSaved }: { cart: Line[]; setCart:
     // zod drops the UI-only fields (key, was, availability).
     const lines = cart.map((l) => ({ ...l, isOrder: lineIsOrder(l) }));
     const parsed = CheckoutSchema.safeParse({ lines, soldOn, dueOn: dueOn < soldOn ? soldOn : dueOn, note });
-    if (!parsed.success) return setInvalid(parsed.error.issues[0]?.message ?? "ກະລຸນາກວດສອບຂໍ້ມູນ");
+    if (!parsed.success) {
+      const msg = parsed.error.issues[0]?.message ?? "ກະລຸນາກວດສອບຂໍ້ມູນ";
+      toast.error(msg);
+      return setInvalid(msg);
+    }
     // Product statuses changed in the cart are saved to the products too (custom lines have no product).
     const status = cart.flatMap((l) => (l.productId != null && l.availability !== l.was ? [{ id: l.productId, availability: l.availability }] : []));
     const orders = lines.filter((l) => l.isOrder).length;

@@ -133,6 +133,7 @@ export function useSaleMutations() {
       },
     }),
     remove: useMutation({
+      meta: { success: "ລຶບລາຍການແລ້ວ" },
       mutationFn: async (id: number) => one(unwrap(await db().from("sales").delete().eq("id", id).select("id"))),
       onSuccess: () => invalidate(),
     }),
@@ -194,6 +195,7 @@ export const useFulfilledOrders = () =>
 export function usePrepareOrder() {
   const qc = useQueryClient();
   return useMutation({
+    meta: { success: (v) => ((v as { done: boolean }).done ? "ຈັດກຽມແລ້ວ · ຍ້າຍໄປ “ລໍຖ້າສົ່ງ”" : "ຍ້າຍກັບໄປ “ຈັດກຽມ” ແລ້ວ") },
     mutationFn: async ({ ids, done }: { ids: number[]; done: boolean }) =>
       one(unwrap(await db().from("sales").update({ prepared_at: done ? new Date().toISOString() : null }).in("id", ids).eq("is_order", true).is("fulfilled_at", null).select("id"))),
     onSuccess: () => qc.invalidateQueries({ queryKey: qk.sales.all }),
@@ -211,6 +213,7 @@ export const useBill = (billNo: number) =>
 export function useFulfillOrder() {
   const qc = useQueryClient();
   return useMutation({
+    meta: { success: (v) => ((v as { done: boolean }).done ? "ຈັດສົ່ງສຳເລັດ ✓" : "ຍ້າຍກັບໄປ “ລໍຖ້າສົ່ງ” ແລ້ວ") },
     mutationFn: async ({ ids, done }: { ids: number[]; done: boolean }) =>
       one(unwrap(await db().from("sales").update({ fulfilled_at: done ? new Date().toISOString() : null }).in("id", ids).or(IN_FLOW).not("prepared_at", "is", null).select("id"))),
     onSuccess: () => qc.invalidateQueries({ queryKey: qk.sales.all }),
@@ -224,6 +227,7 @@ export function useFulfillOrder() {
 export function useCancelOrder() {
   const qc = useQueryClient();
   return useMutation({
+    meta: { success: "ຍົກເລີກອໍເດີແລ້ວ" },
     mutationFn: async (ids: number[]) =>
       one(unwrap(await db().from("sales").delete().in("id", ids).or(IN_FLOW).is("fulfilled_at", null).select("id"))),
     onSuccess: () => qc.invalidateQueries({ queryKey: qk.sales.all }),
@@ -279,6 +283,7 @@ export function usePurchaseMutations() {
   const invalidate = () => Promise.all([qc.invalidateQueries({ queryKey: qk.purchases.all }), qc.invalidateQueries({ queryKey: qk.sales.all })]);
   return {
     save: useMutation({
+      meta: { success: (v) => ((v as { id?: number }).id ? "ແກ້ໄຂລາຍການຊື້ແລ້ວ" : "ບັນທຶກລາຍການຊື້ແລ້ວ") },
       mutationFn: async ({ id, data }: { id?: number; data: PurchaseOutput }) => {
         const table = db().from("purchases");
         if (id) one(unwrap(await table.update(toPurchaseRow(data)).eq("id", id).select("id")));
@@ -287,6 +292,7 @@ export function usePurchaseMutations() {
       onSuccess: invalidate,
     }),
     remove: useMutation({
+      meta: { success: "ລຶບລາຍການຊື້ແລ້ວ" },
       mutationFn: async (id: number) => one(unwrap(await db().from("purchases").delete().eq("id", id).select("id"))),
       onSuccess: invalidate,
     }),

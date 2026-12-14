@@ -35,6 +35,7 @@ export const useStats = () => useQuery({ queryKey: qk.stats, queryFn: async () =
 export function useSaveShop() {
   const qc = useQueryClient();
   return useMutation({
+    meta: { success: "ບັນທຶກແລ້ວ" },
     mutationFn: async (data: ShopInput) => {
       const rows = unwrap(await db().from("shop").update(toShopRow(data)).eq("id", 1).select("id"));
       if (!rows.length) throw new ApiError(403, "NOT_SHOP_OWNER"); // RLS: not an admin

@@ -71,6 +71,7 @@ export function useSaveCard() {
   const qc = useQueryClient();
   const invalidate = useInvalidateCards();
   return useMutation({
+    meta: { success: "ບັນທຶກກາດແລ້ວ" },
     mutationFn: async ({ id, data }: { id?: number; data: CardOutput }) => {
       const table = db().from("cards");
       const res = id
@@ -89,6 +90,7 @@ export function useSaveCard() {
 export function useDeleteCard() {
   const invalidate = useInvalidateCards();
   return useMutation({
+    meta: { success: "ລຶບກາດແລ້ວ" },
     mutationFn: async (id: number) => {
       const rows = unwrap(await db().from("cards").delete().eq("id", id).select("images"));
       if (!rows.length) throw new ApiError(404, "NOT_FOUND");

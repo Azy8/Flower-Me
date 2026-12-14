@@ -4,7 +4,19 @@ import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from "@ta
 import { ReactQueryDevtools } from "@tanstack/react-query-devtools";
 import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
-import { ApiError } from "@/lib/api";
+import { Toaster } from "@/components/Toaster";
+import { ApiError, errorMessage } from "@/lib/api";
+import { toast } from "@/lib/toast";
+
+/**
+ * Per-mutation toast text: `meta: { success: "ບັນທຶກແລ້ວ" }`, or a function of the mutation variables
+ * when the wording depends on them. Mutations without it show no success toast (the page handles it).
+ */
+declare module "@tanstack/react-query" {
+  interface Register {
+    mutationMeta: { success?: string | ((vars: unknown) => string) };
+  }
+}
 
 /**
  * One QueryClient per browser tab (useState, not a module global: a global would be shared
@@ -20,7 +32,18 @@ export function QueryProvider({ children, loginPath = "/login" }: { children: Re
     };
     return new QueryClient({
       queryCache: new QueryCache({ onError }),
-      mutationCache: new MutationCache({ onError }),
+      mutationCache: new MutationCache({
+        // Every save / delete reports at the top of the screen: failures always, successes when the
+        // mutation sets meta.success. Only translated messages are shown (never raw server errors).
+        onError: (e) => {
+          onError(e);
+          if (!(e instanceof ApiError && e.status === 401)) toast.error(errorMessage(e));
+        },
+        onSuccess: (_data, vars, _r, mutation) => {
+          const msg = mutation.meta?.success;
+          if (msg) toast.success(typeof msg === "function" ? msg(vars) : msg);
+        },
+      }),
       defaultOptions: {
         queries: {
           staleTime: 30_000, // data counts as fresh for 30s: switching tabs reuses the cache, no refetch
@@ -34,6 +57,7 @@ export function QueryProvider({ children, loginPath = "/login" }: { children: Re
   return (
     <QueryClientProvider client={client}>
       {children}
+      <Toaster />
       {/* Floating panel to inspect the cache; renders nothing in production builds. */}
       <ReactQueryDevtools buttonPosition="bottom-left" />
     </QueryClientProvider>
