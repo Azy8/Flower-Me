@@ -23,6 +23,7 @@ browser ──► Firebase Hosting (static HTML/JS from `next build` → out/)
    - Then run [supabase/migrations/20261210_sales_costs.sql](supabase/migrations/20261210_sales_costs.sql) once. It adds the owner-only sales log, material purchases and product cost prices. An existing database needs only this file.
    - Then run [supabase/migrations/20261211_pos_availability.sql](supabase/migrations/20261211_pos_availability.sql) once (ອໍເດີ / ພ້ອມສົ່ງ badge, POS bills). ⚠️ Run it **before** deploying this code: the storefront reads the new `availability` column.
    - Then run [supabase/migrations/20261214_orders.sql](supabase/migrations/20261214_orders.sql) once (ອໍເດີ queue on `/sale`). Run it before deploying: checkout saves the new `is_order` column.
+   - Then run [supabase/migrations/20261215_order_due.sql](supabase/migrations/20261215_order_due.sql) once (pickup date for orders). Run it before deploying.
 2. **Owner account:**
    - In **Authentication → Users → Add user**, add an email and password, and tick *Auto Confirm User*.
    - Then run this in the SQL Editor:

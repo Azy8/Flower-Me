@@ -93,6 +93,7 @@ export type CartLineValue = z.infer<typeof CartLine>;
 export const CheckoutSchema = z.object({
   lines: z.array(CartLine).min(1, "ຕະກ້າຫວ່າງ").max(100, "ສິນຄ້າໃນບິນຫຼາຍເກີນໄປ"),
   soldOn: isoDate,
+  dueOn: isoDate, // pickup / delivery date, saved on the order lines only
   note: text(300),
 });
 export type CheckoutOutput = z.output<typeof CheckoutSchema>;

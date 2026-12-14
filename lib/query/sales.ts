@@ -21,7 +21,7 @@ const one = (rows: unknown[]) => {
 
 /* ---------------- Sales ---------------- */
 
-const SALE_COLUMNS = "id,soldOn:sold_on,productId:product_id,item,qty,unitPrice:unit_price,unitCost:unit_cost,note,bill,isOrder:is_order,fulfilledAt:fulfilled_at";
+const SALE_COLUMNS = "id,soldOn:sold_on,productId:product_id,item,qty,unitPrice:unit_price,unitCost:unit_cost,note,bill,isOrder:is_order,fulfilledAt:fulfilled_at,dueOn:due_on";
 
 export const useSales = (f: RangeFilters) =>
   useQuery({
@@ -109,6 +109,7 @@ export function useSaleMutations() {
                 unit_price: l.unitPrice,
                 unit_cost: l.unitCost,
                 is_order: l.isOrder,
+                due_on: l.isOrder ? d.dueOn : null,
                 note: d.note || null,
               })),
             ),
@@ -137,13 +138,16 @@ function toBills(rows: Sale[]): OrderBill[] {
   const bills = new Map<string, OrderBill>();
   for (const s of rows) {
     const key = s.bill ?? `line-${s.id}`;
-    const b = bills.get(key) ?? { key, soldOn: s.soldOn, note: s.note, fulfilledAt: s.fulfilledAt, lines: [], total: 0 };
+    const b = bills.get(key) ?? { key, soldOn: s.soldOn, dueOn: s.dueOn ?? s.soldOn, note: s.note, fulfilledAt: s.fulfilledAt, lines: [], total: 0 };
     b.lines.push(s);
     b.total += s.qty * s.unitPrice;
     bills.set(key, b);
   }
   return [...bills.values()];
 }
+
+/** Waiting orders, soonest pickup first (ties: sold first). */
+const byDue = (a: OrderBill, b: OrderBill) => a.dueOn.localeCompare(b.dueOn) || a.soldOn.localeCompare(b.soldOn) || a.lines[0].id - b.lines[0].id;
 
 /**
  * Orders still waiting, oldest first. Shared by the "ອໍເດີ" tab and the badge on the admin's
@@ -156,7 +160,7 @@ export const usePendingOrders = () =>
       const rows = unwrap(
         await db().from("sales").select(SALE_COLUMNS).eq("is_order", true).is("fulfilled_at", null).order("sold_on").order("id").limit(500),
       );
-      return toBills(rows as unknown as Sale[]);
+      return toBills(rows as unknown as Sale[]).sort(byDue);
     },
     refetchInterval: 60_000,
   });
