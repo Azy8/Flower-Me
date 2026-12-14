@@ -789,10 +789,16 @@ function BillDetail({ billNo, onClose }: { billNo: number; onClose: () => void }
                     </div>
                     <div className="mt-1"><StatusChip sale={l} /></div>
                   </div>
-                  <div className="text-right">
+                  <div className="flex flex-none flex-col items-end gap-1.5">
                     <div className="font-bold whitespace-nowrap">{kip(l.qty * l.unitPrice)}</div>
-                    <button type="button" aria-label={`ລຶບ ${l.item}`} onClick={() => setDeleting(l)} className="-mr-1.5 grid size-10 cursor-pointer place-items-center rounded-full text-[#B42318]">
-                      <Icon name="trash" size={18} />
+                    {/* Real button (border + label), flush right under the amount. */}
+                    <button
+                      type="button"
+                      onClick={() => setDeleting(l)}
+                      className="inline-flex min-h-9 cursor-pointer items-center gap-1 rounded-lg border-2 border-[#B42318] bg-white px-2.5 text-xs font-bold text-[#B42318] hover:bg-[#FEECEA]"
+                    >
+                      <Icon name="trash" size={16} />
+                      ລຶບ<span className="sr-only"> {l.item}</span>
                     </button>
                   </div>
                 </li>
