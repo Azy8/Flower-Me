@@ -107,10 +107,15 @@ export type Sale = {
   isOrder: boolean;
   fulfilledAt: string | null; // ISO; null = still waiting
   dueOn: string | null; // YYYY-MM-DD pickup / delivery date of an order line
+  preparedAt: string | null; // ISO; set = prepared, waiting for pickup / delivery
+  billNo: number; // readable bill number (#105), shared by every line of one cart
 };
 
+/** Order stage: being prepared → ready, waiting for pickup / delivery → delivered. */
+export type OrderStage = "prepare" | "waiting" | "done";
+
 /** Lines of one bill that are made to order (the "ອໍເດີ" tab). */
-export type OrderBill = { key: string; soldOn: string; /** pickup / delivery date (sale date for old orders) */ dueOn: string; note: string | null; fulfilledAt: string | null; lines: Sale[]; total: number };
+export type OrderBill = { key: string; billNo: number; stage: OrderStage; soldOn: string; /** pickup / delivery date (sale date for old orders) */ dueOn: string; note: string | null; fulfilledAt: string | null; lines: Sale[]; total: number };
 
 /** A material purchase (history only, no stock). Unit cost = total / qty. */
 export type Purchase = {

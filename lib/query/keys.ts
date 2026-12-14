@@ -44,6 +44,7 @@ export const qk = {
     /** made-to-order lines still waiting (also drives the notification badge) */
     pending: ["sales", "pending"] as const,
     fulfilled: ["sales", "fulfilled"] as const,
+    bill: (billNo: number) => ["sales", "bill", billNo] as const,
     /** every product with price + cost, for the sale form's picker */
     productOptions: ["sales", "productOptions"] as const,
   },

@@ -16,9 +16,9 @@ import { ProductImage } from "@/components/store/ProductImage";
 import { errorMessage } from "@/lib/api";
 import { AVAILABILITY_LABEL, cx, kip } from "@/lib/format";
 import { useCategories } from "@/lib/query/products";
-import { useCancelOrder, useFulfilledOrders, useFulfillOrder, usePendingOrders, useProductOptions, useSaleMutations, useSales, useSalesSummary, type ProductOption } from "@/lib/query/sales";
+import { useBill, useCancelOrder, useFulfilledOrders, useFulfillOrder, usePrepareOrder, usePendingOrders, useProductOptions, useSaleMutations, useSales, useSalesSummary, type ProductOption } from "@/lib/query/sales";
 import { CheckoutSchema, CustomItemSchema, todayIso, type CartLineValue, type CustomItemOutput } from "@/lib/schemas";
-import type { Availability, OrderBill } from "@/lib/types";
+import type { Availability, OrderBill, OrderStage, Sale } from "@/lib/types";
 import { useDebounced } from "@/lib/use-debounced";
 
 /**
@@ -337,7 +337,7 @@ function CartSheet({ cart, setCart, onClose, onSaved }: { cart: Line[]; setCart:
           <label className="flex flex-col gap-1.5 rounded-xl bg-[#FFF7E8] p-3">
             <span className="label text-[#7A4B00]">ວັນທີຮັບ / ສົ່ງອໍເດີ</span>
             <input type="date" className="field" value={dueOn} min={soldOn} onChange={(e) => e.target.value && setDueOn(e.target.value)} />
-            <span className="hint">ໃນແທັບ “ອໍເດີ” ຈະຈັດລຽງຕາມວັນນີ້ · ອໍເດີຂອງວັນນີ້ຢູ່ເທິງສຸດ</span>
+            <span className="hint">ໃນແທັບ “ອໍເດີ” ຈະຈັດລຽງຕາມມື້ນີ້ · ອໍເດີຂອງມື້ນີ້ຢູ່ເທິງສຸດ</span>
           </label>
         )}
       </div>
@@ -416,7 +416,7 @@ function dueGroups(bills: OrderBill[]) {
   const today = todayIso();
   const tomorrow = isoPlusDays(today, 1);
   const groups: { key: string; title: string; tone: string; bills: OrderBill[] }[] = [
-    { key: "today", title: "ວັນນີ້ · ຕ້ອງສົ່ງມື້ນີ້", tone: "bg-[#D92D20] text-white", bills: [] },
+    { key: "today", title: "ຕ້ອງສົ່ງມື້ນີ້", tone: "bg-[#D92D20] text-white", bills: [] },
     { key: "tomorrow", title: "ມື້ອື່ນ", tone: "bg-[#FFF1D6] text-[#7A4B00]", bills: [] },
     { key: "later", title: "ຕໍ່ໄປ", tone: "bg-[#F4EEF0] text-[#6E6268]", bills: [] },
   ];
@@ -428,107 +428,131 @@ function dueGroups(bills: OrderBill[]) {
 const isoPlusDays = (iso: string, n: number) => new Date(Date.parse(iso) + n * 86_400_000).toISOString().slice(0, 10);
 const daysBetween = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000);
 
+const STAGES: { key: OrderStage; label: string }[] = [
+  { key: "prepare", label: "ຈັດກຽມ" },
+  { key: "waiting", label: "ລໍຖ້າສົ່ງ" },
+  { key: "done", label: "ສຳເລັດ" },
+];
+
+/** What each stage's confirm button does (the dialog text + the next stage). */
+const NEXT: Record<"prepare" | "waiting", { button: string; title: string; icon: "check" | "box" }> = {
+  prepare: { button: "ຢືນຢັນ", title: "ຈັດກຽມສຳເລັດແລ້ວ? ຍ້າຍໄປ “ລໍຖ້າສົ່ງ”", icon: "check" },
+  waiting: { button: "ຢືນຢັນຈັດສົ່ງ", title: "ສົ່ງໃຫ້ລູກຄ້າແລ້ວ? ຍ້າຍໄປ “ສຳເລັດ”", icon: "box" },
+};
+
 function Orders() {
   const pending = usePendingOrders();
   const fulfilled = useFulfilledOrders();
   const options = useProductOptions(); // product photos for the order lines
+  const prepare = usePrepareOrder();
   const fulfill = useFulfillOrder();
   const cancel = useCancelOrder();
-  const [view, setView] = useState<"waiting" | "done">("waiting");
-  const [ask, setAsk] = useState<{ bill: OrderBill; action: "done" | "cancel" } | null>(null);
+  const [view, setView] = useState<OrderStage>("prepare");
+  const [ask, setAsk] = useState<{ bill: OrderBill; action: "next" | "cancel" } | null>(null);
 
   const photos = useMemo(() => new Map((options.data ?? []).map((p) => [p.id, p.images])), [options.data]);
-  const busy = fulfill.isPending || cancel.isPending;
+  const busy = prepare.isPending || fulfill.isPending || cancel.isPending;
   const ids = (b: OrderBill) => b.lines.map((l) => l.id);
-  const waiting = pending.data?.length ?? 0;
+  const inStage = (s: OrderStage) => (pending.data ?? []).filter((b) => b.stage === s);
+  const counts = { prepare: inStage("prepare").length, waiting: inStage("waiting").length, done: 0 };
+
+  const confirm = () => {
+    if (!ask) return;
+    const close = { onSettled: () => setAsk(null) };
+    if (ask.action === "cancel") cancel.mutate(ids(ask.bill), close);
+    else if (ask.bill.stage === "prepare") prepare.mutate({ ids: ids(ask.bill), done: true }, close);
+    else fulfill.mutate({ ids: ids(ask.bill), done: true }, close);
+  };
+
+  const list = (bills: OrderBill[], stage: "prepare" | "waiting") =>
+    bills.length ? (
+      dueGroups(bills).map((g) => (
+        <section key={g.key} className="flex flex-col gap-2">
+          {/* Divider bar: what must go out today is always on top. */}
+          <h2 className={cx("flex items-center justify-between rounded-xl px-3.5 py-2 text-sm font-bold", g.tone)}>
+            <span>{g.title}</span>
+            <span>{g.bills.length} ບິນ</span>
+          </h2>
+          <ul className="flex flex-col gap-2">
+            {g.bills.map((b) => (
+              <OrderCard key={b.key} bill={b} photos={photos}>
+                <button type="button" disabled={busy} onClick={() => setAsk({ bill: b, action: "next" })} className={cx("btn min-h-11 flex-1 gap-1 rounded-xl px-2 text-sm text-white", stage === "prepare" ? "bg-[#1E9E5A]" : "bg-adm")}>
+                  <Icon name={NEXT[stage].icon} size={18} />
+                  {NEXT[stage].button}
+                </button>
+                <button type="button" disabled={busy} onClick={() => setAsk({ bill: b, action: "cancel" })} className="btn min-h-11 flex-1 gap-1 rounded-xl border-2 border-[#B42318] bg-white px-2 text-sm text-[#B42318]">
+                  <Icon name="close" size={18} />
+                  ຍົກເລີກ
+                </button>
+              </OrderCard>
+            ))}
+          </ul>
+        </section>
+      ))
+    ) : (
+      <div className="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-adm-line bg-white py-12 text-[#6E6268]">
+        <Icon name="check" size={28} className="text-[#1E9E5A]" />
+        {stage === "prepare" ? "ບໍ່ມີອໍເດີທີ່ຕ້ອງຈັດກຽມ" : "ບໍ່ມີອໍເດີທີ່ລໍຖ້າສົ່ງ"}
+      </div>
+    );
 
   return (
     <main className="flex flex-col gap-3 px-4 pt-3 pb-16">
-      <div role="tablist" aria-label="ອໍເດີ" className="flex gap-1 rounded-2xl bg-[#F4EEF0] p-1">
-        {([["waiting", "ລໍຖ້າ"], ["done", "ສຳເລັດແລ້ວ"]] as const).map(([v, label]) => (
+      <div role="tablist" aria-label="ຂັ້ນຕອນອໍເດີ" className="flex gap-1 rounded-2xl bg-[#F4EEF0] p-1">
+        {STAGES.map((s) => (
           <button
-            key={v}
+            key={s.key}
             type="button"
             role="tab"
-            aria-selected={view === v}
-            onClick={() => setView(v)}
-            className={cx("flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl text-sm font-bold", view === v ? "bg-white text-adm shadow-sm" : "text-[#6E6268]")}
+            aria-selected={view === s.key}
+            onClick={() => setView(s.key)}
+            className={cx("flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl text-sm font-bold", view === s.key ? "bg-white text-adm shadow-sm" : "text-[#6E6268]")}
           >
-            {label}
-            {v === "waiting" && waiting > 0 && <CountBadge n={waiting} />}
+            {s.label}
+            {counts[s.key] > 0 && <CountBadge n={counts[s.key]} />}
           </button>
         ))}
       </div>
 
-      {view === "waiting" ? (
-        pending.isPending ? (
+      {view === "done" ? (
+        fulfilled.isPending ? (
           <Loading />
-        ) : pending.isError ? (
-          <LoadError onRetry={() => pending.refetch()} />
-        ) : waiting ? (
-          dueGroups(pending.data).map((g) => (
-            <section key={g.key} className="flex flex-col gap-2">
-              {/* Divider bar: what must go out today is always on top. */}
-              <h2 className={cx("flex items-center justify-between rounded-xl px-3.5 py-2 text-sm font-bold", g.tone)}>
-                <span>{g.title}</span>
-                <span>{g.bills.length} ບິນ</span>
-              </h2>
-              <ul className="flex flex-col gap-2">
-                {g.bills.map((b) => (
-                  <OrderCard key={b.key} bill={b} photos={photos}>
-                    <button type="button" disabled={busy} onClick={() => setAsk({ bill: b, action: "done" })} className="btn min-h-11 flex-1 gap-1 rounded-xl bg-[#1E9E5A] px-2 text-sm text-white">
-                      <Icon name="check" size={18} />
-                      ຢືນຢັນ
-                    </button>
-                    <button type="button" disabled={busy} onClick={() => setAsk({ bill: b, action: "cancel" })} className="btn min-h-11 flex-1 gap-1 rounded-xl border-2 border-[#B42318] bg-white px-2 text-sm text-[#B42318]">
-                      <Icon name="close" size={18} />
-                      ຍົກເລີກ
-                    </button>
-                  </OrderCard>
-                ))}
-              </ul>
-            </section>
-          ))
+        ) : fulfilled.isError ? (
+          <LoadError onRetry={() => fulfilled.refetch()} />
+        ) : fulfilled.data.length ? (
+          <ul className="flex flex-col gap-2">
+            {fulfilled.data.map((b) => (
+              <OrderCard key={b.key} bill={b} photos={photos}>
+                <span className="flex flex-1 items-center text-xs font-semibold text-[#14633A]">✓ ສົ່ງແລ້ວ {b.fulfilledAt && fmtDay(b.fulfilledAt.slice(0, 10))}</span>
+                {/* Undo a mistaken confirm: the bill goes back to "waiting for delivery". */}
+                <button type="button" disabled={busy} onClick={() => fulfill.mutate({ ids: ids(b), done: false })} className="btn min-h-10 rounded-xl border border-adm-line bg-white px-3 text-xs font-semibold text-[#6E6268]">
+                  ກັບໄປລໍຖ້າສົ່ງ
+                </button>
+              </OrderCard>
+            ))}
+          </ul>
         ) : (
-          <div className="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-adm-line bg-white py-12 text-[#6E6268]">
-            <Icon name="check" size={28} className="text-[#1E9E5A]" />
-            ບໍ່ມີອໍເດີທີ່ລໍຖ້າ
-          </div>
+          <p className="py-10 text-center text-sm text-[#6E6268]">ຍັງບໍ່ມີອໍເດີທີ່ສຳເລັດ</p>
         )
-      ) : fulfilled.isPending ? (
+      ) : pending.isPending ? (
         <Loading />
-      ) : fulfilled.isError ? (
-        <LoadError onRetry={() => fulfilled.refetch()} />
-      ) : fulfilled.data.length ? (
-        <ul className="flex flex-col gap-2">
-          {fulfilled.data.map((b) => (
-            <OrderCard key={b.key} bill={b} photos={photos}>
-              <span className="flex flex-1 items-center text-xs font-semibold text-[#14633A]">✓ ສຳເລັດ {b.fulfilledAt && fmtDay(b.fulfilledAt.slice(0, 10))}</span>
-              {/* Undo a mistaken confirm: the bill goes back to the waiting list. */}
-              <button type="button" disabled={busy} onClick={() => fulfill.mutate({ ids: ids(b), done: false })} className="btn min-h-10 rounded-xl border border-adm-line bg-white px-3 text-xs font-semibold text-[#6E6268]">
-                ກັບໄປລໍຖ້າ
-              </button>
-            </OrderCard>
-          ))}
-        </ul>
+      ) : pending.isError ? (
+        <LoadError onRetry={() => pending.refetch()} />
       ) : (
-        <p className="py-10 text-center text-sm text-[#6E6268]">ຍັງບໍ່ມີອໍເດີທີ່ສຳເລັດ</p>
+        list(inStage(view), view)
       )}
-      <FormError error={fulfill.error ?? cancel.error} />
+      <FormError error={prepare.error ?? fulfill.error ?? cancel.error} />
 
       {ask && (
         <ConfirmDialog
-          title={ask.action === "done" ? "ຢືນຢັນວ່າອໍເດີນີ້ເຮັດສຳເລັດແລ້ວ?" : "ຍົກເລີກອໍເດີນີ້?"}
-          confirmLabel={ask.action === "done" ? "ຢືນຢັນ" : "ຍົກເລີກອໍເດີ"}
-          tone={ask.action === "done" ? "primary" : "danger"}
+          title={ask.action === "cancel" ? `ຍົກເລີກອໍເດີ ບິນ #${ask.bill.billNo}?` : NEXT[ask.bill.stage === "prepare" ? "prepare" : "waiting"].title}
+          confirmLabel={ask.action === "cancel" ? "ຍົກເລີກອໍເດີ" : NEXT[ask.bill.stage === "prepare" ? "prepare" : "waiting"].button}
+          tone={ask.action === "cancel" ? "danger" : "primary"}
           busy={busy}
           onClose={() => setAsk(null)}
-          onConfirm={() =>
-            ask.action === "done"
-              ? fulfill.mutate({ ids: ids(ask.bill), done: true }, { onSettled: () => setAsk(null) })
-              : cancel.mutate(ids(ask.bill), { onSettled: () => setAsk(null) })
-          }
+          onConfirm={confirm}
         >
+          <span className="block font-semibold">ບິນ #{ask.bill.billNo}</span>
           <span className="block">{ask.bill.lines.map((l) => `${l.item} × ${l.qty}`).join(", ")} · {kip(ask.bill.total)}</span>
           {ask.bill.note && <span className="block">{ask.bill.note}</span>}
           {ask.action === "cancel" && <span className="mt-1.5 block font-semibold text-[#B42318]">ລາຍການອໍເດີນີ້ຈະຖືກລຶບອອກຈາກຍອດຂາຍ</span>}
@@ -538,28 +562,29 @@ function Orders() {
   );
 }
 
-/** Order bill: photos + details on top, actions (children) side by side underneath. */
+/** Order bill: bill number, photos + details on top, actions (children) side by side underneath. */
 function OrderCard({ bill: b, photos, children }: { bill: OrderBill; photos: Map<number, string[]>; children: ReactNode }) {
   const late = b.fulfilledAt ? 0 : daysBetween(b.dueOn, todayIso()); // > 0 = past the pickup date
   return (
     <li className="flex flex-col gap-2.5 rounded-2xl border border-adm-line bg-white p-3">
-      <div className="flex items-start gap-2.5">
-        <ul className="flex min-w-0 flex-1 flex-col gap-2">
-          {b.lines.map((l) => (
-            <li key={l.id} className="flex items-center gap-2.5">
-              <span className="relative size-14 flex-none overflow-hidden rounded-xl bg-[#F4EEF0]">
-                {/* Custom items (no product) get the placeholder bouquet. */}
-                <ProductImage product={{ id: l.productId ?? l.id, images: (l.productId != null && photos.get(l.productId)) || [] }} />
-              </span>
-              <span className="min-w-0">
-                <span className="line-clamp-2 leading-tight font-bold">{l.item}</span>
-                <span className="text-sm text-[#7A4B00]">× {l.qty}</span>
-              </span>
-            </li>
-          ))}
-        </ul>
-        <div className="font-bold whitespace-nowrap">{kip(b.total)}</div>
+      <div className="flex items-center justify-between gap-2">
+        <span className="rounded-lg bg-adm-soft px-2 py-0.5 text-sm font-bold text-adm-ink">ບິນ #{b.billNo}</span>
+        <span className="font-bold whitespace-nowrap">{kip(b.total)}</span>
       </div>
+      <ul className="flex flex-col gap-2">
+        {b.lines.map((l) => (
+          <li key={l.id} className="flex items-center gap-2.5">
+            <span className="relative size-14 flex-none overflow-hidden rounded-xl bg-[#F4EEF0]">
+              {/* Custom items (no product) get the placeholder bouquet. */}
+              <ProductImage product={{ id: l.productId ?? l.id, images: (l.productId != null && photos.get(l.productId)) || [] }} />
+            </span>
+            <span className="min-w-0">
+              <span className="line-clamp-2 leading-tight font-bold">{l.item}</span>
+              <span className="text-sm text-[#7A4B00]">× {l.qty}</span>
+            </span>
+          </li>
+        ))}
+      </ul>
       <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[#6E6268]">
         <span className="font-semibold text-[#2B2226]">ສົ່ງ {fmtDay(b.dueOn)}</span>
         {late > 0 && <span className="font-bold text-[#B42318]">ກາຍກຳນົດ {late} ມື້</span>}
@@ -633,10 +658,23 @@ function Tile({ label, value, sub, strong, tone }: { label: string; value: strin
   );
 }
 
+/** Status chip of a sale line (in the sales list and the bill detail). */
+function lineStatus(s: Sale): { label: string; tone: string } {
+  if (!s.isOrder) return { label: "ຂາຍແລ້ວ", tone: "bg-[#F4EEF0] text-[#6E6268]" };
+  if (s.fulfilledAt) return { label: "ອໍເດີ · ສຳເລັດ", tone: "bg-[#E3F4EA] text-[#14633A]" };
+  if (s.preparedAt) return { label: "ອໍເດີ · ລໍຖ້າສົ່ງ", tone: "bg-[#E4ECFB] text-[#1D4A9E]" };
+  return { label: "ອໍເດີ · ຈັດກຽມ", tone: "bg-[#FFF1D6] text-[#7A4B00]" };
+}
+
+function StatusChip({ sale }: { sale: Sale }) {
+  const st = lineStatus(sale);
+  return <span className={cx("rounded-full px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap", st.tone)}>{st.label}</span>;
+}
+
+/** Sales lines; tapping one opens its whole bill. */
 function SaleList({ filters, setPage }: { filters: Parameters<typeof useSales>[0]; setPage: (p: number) => void }) {
   const sales = useSales(filters);
-  const { remove } = useSaleMutations();
-  const [deleting, setDeleting] = useState<{ id: number; label: string } | null>(null);
+  const [open, setOpen] = useState<number | null>(null); // bill number
 
   if (sales.isPending) return <Loading />;
   if (sales.isError) return <LoadError onRetry={() => sales.refetch()} />;
@@ -647,26 +685,24 @@ function SaleList({ filters, setPage }: { filters: Parameters<typeof useSales>[0
       <ul className={cx("overflow-hidden rounded-2xl border border-adm-line bg-white transition-opacity", sales.isPlaceholderData && "opacity-50")}>
         {items.map((s, i) => {
           const total = s.qty * s.unitPrice;
-          // Lines of the same bill are adjacent (same date, consecutive ids): only the first gets a top border.
-          const sameBill = i > 0 && s.bill != null && items[i - 1].bill === s.bill;
+          // Lines of the same bill are adjacent (same date, consecutive ids): marked with a side bar.
+          const sameBill = i > 0 && items[i - 1].billNo === s.billNo;
           return (
-            <li key={s.id} className={cx("flex items-start gap-3 px-3.5 py-3", i > 0 && (sameBill ? "-mt-2 border-l-4 border-l-adm-soft" : "border-t border-adm-line"))}>
-              <div className="min-w-0 flex-1">
-                <div className="font-bold">{s.item}</div>
-                <div className="text-xs text-[#6E6268]">
-                  {fmtDay(s.soldOn)} · {s.qty} × {kip(s.unitPrice)}
-                  {s.unitCost != null && <> · ກຳໄລ {kip(total - s.qty * s.unitCost)}</>}
+            <li key={s.id} className={cx(i > 0 && (sameBill ? "border-l-4 border-l-adm-soft" : "border-t border-adm-line"))}>
+              <button type="button" onClick={() => setOpen(s.billNo)} className="flex w-full cursor-pointer items-center gap-3 px-3.5 py-3 text-left hover:bg-adm-bg">
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-xs font-bold text-adm-ink">#{s.billNo}</span>
+                    <span className="font-bold">{s.item}</span>
+                    <StatusChip sale={s} />
+                  </div>
+                  <div className="text-xs text-[#6E6268]">
+                    {fmtDay(s.soldOn)} · {s.qty} × {kip(s.unitPrice)}
+                    {s.unitCost != null && <> · ກຳໄລ {kip(total - s.qty * s.unitCost)}</>}
+                  </div>
                 </div>
-                {s.note && !sameBill && <div className="mt-0.5 text-xs text-[#6E6268] italic">{s.note}</div>}
-              </div>
-              <div className="font-bold whitespace-nowrap">{kip(total)}</div>
-              <button
-                type="button"
-                aria-label={`ລຶບການຂາຍ ${s.item}`}
-                onClick={() => setDeleting({ id: s.id, label: `${s.item} × ${s.qty} (${kip(total)})` })}
-                className="-mt-2 -mr-2 grid size-11 flex-none cursor-pointer place-items-center rounded-full text-[#B42318]"
-              >
-                <Icon name="trash" size={18} />
+                <div className="font-bold whitespace-nowrap">{kip(total)}</div>
+                <Icon name="chevron" size={18} className="flex-none text-[#B9AEB3]" />
               </button>
             </li>
           );
@@ -674,20 +710,118 @@ function SaleList({ filters, setPage }: { filters: Parameters<typeof useSales>[0
         {!items.length && <li className="py-10 text-center text-[#6E6268]">ບໍ່ມີການຂາຍໃນຊ່ວງນີ້</li>}
       </ul>
       <Pager page={sales.data.page} pages={sales.data.pages} setPage={setPage} />
-      <FormError error={remove.error} />
+      {open != null && <BillDetail billNo={open} onClose={() => setOpen(null)} />}
+    </>
+  );
+}
+
+/** One bill: every line with photo and status, dates, note, totals and profit. Lines can be deleted here. */
+function BillDetail({ billNo, onClose }: { billNo: number; onClose: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const bill = useBill(billNo);
+  const options = useProductOptions();
+  const { remove } = useSaleMutations();
+  const [deleting, setDeleting] = useState<Sale | null>(null);
+
+  useEffect(() => {
+    ref.current?.showModal();
+  }, []);
+  // The last line was deleted: nothing left to show.
+  useEffect(() => {
+    if (bill.data && !bill.data.length) ref.current?.close();
+  }, [bill.data]);
+
+  const photos = new Map((options.data ?? []).map((p) => [p.id, p.images]));
+  const lines = bill.data ?? [];
+  const first = lines[0];
+  const total = lines.reduce((s, l) => s + l.qty * l.unitPrice, 0);
+  const cost = lines.reduce((s, l) => s + l.qty * (l.unitCost ?? 0), 0);
+  const due = lines.find((l) => l.isOrder)?.dueOn;
+
+  return (
+    <dialog
+      ref={ref}
+      aria-labelledby="bill-title"
+      onClose={onClose}
+      onClick={(e) => e.target === e.currentTarget && ref.current?.close()}
+      className="mx-auto mt-auto mb-0 max-h-[92dvh] w-full max-w-3xl flex-col rounded-t-[22px] border-0 bg-white p-0 text-[#2B2226] shadow-2xl backdrop:bg-black/45 open:flex open:animate-card-pop"
+    >
+      <div className="flex items-center justify-between border-b border-adm-line px-4 py-3">
+        <h2 id="bill-title" className="text-lg font-bold">ບິນ #{billNo}</h2>
+        <button type="button" aria-label="ປິດ" onClick={() => ref.current?.close()} className="grid size-11 cursor-pointer place-items-center rounded-full"><Icon name="close" /></button>
+      </div>
+
+      {bill.isPending ? (
+        <div className="py-10"><Loading /></div>
+      ) : bill.isError ? (
+        <LoadError onRetry={() => bill.refetch()} />
+      ) : first ? (
+        <>
+          <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-3">
+            <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
+              <dt className="text-[#6E6268]">ວັນທີຂາຍ</dt>
+              <dd className="font-semibold">{fmtDay(first.soldOn)}</dd>
+              {due && (
+                <>
+                  <dt className="text-[#6E6268]">ວັນທີຮັບ/ສົ່ງ</dt>
+                  <dd className="font-semibold">{fmtDay(due)}</dd>
+                </>
+              )}
+              {first.note && (
+                <>
+                  <dt className="text-[#6E6268]">ໝາຍເຫດ</dt>
+                  <dd className="font-semibold">{first.note}</dd>
+                </>
+              )}
+            </dl>
+
+            <ul className="flex flex-col divide-y divide-adm-line rounded-2xl border border-adm-line">
+              {lines.map((l) => (
+                <li key={l.id} className="flex items-center gap-2.5 p-2.5">
+                  <span className="relative size-14 flex-none overflow-hidden rounded-xl bg-[#F4EEF0]">
+                    <ProductImage product={{ id: l.productId ?? l.id, images: (l.productId != null && photos.get(l.productId)) || [] }} />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="leading-tight font-bold">{l.item}</div>
+                    <div className="text-xs text-[#6E6268]">
+                      {l.qty} × {kip(l.unitPrice)}
+                      {l.unitCost != null && <> · ທຶນ {kip(l.unitCost)}</>}
+                    </div>
+                    <div className="mt-1"><StatusChip sale={l} /></div>
+                  </div>
+                  <div className="text-right">
+                    <div className="font-bold whitespace-nowrap">{kip(l.qty * l.unitPrice)}</div>
+                    <button type="button" aria-label={`ລຶບ ${l.item}`} onClick={() => setDeleting(l)} className="-mr-1.5 grid size-10 cursor-pointer place-items-center rounded-full text-[#B42318]">
+                      <Icon name="trash" size={18} />
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          <div className="flex flex-col gap-1 border-t border-adm-line px-4 pt-3 pb-5 text-sm">
+            <div className="flex justify-between"><span className="text-[#6E6268]">ຕົ້ນທຶນ</span><span>{kip(cost)}{lines.some((l) => l.unitCost == null) && " *"}</span></div>
+            <div className="flex justify-between"><span className="text-[#6E6268]">ກຳໄລ</span><span className={cx("font-semibold", total - cost < 0 ? "text-[#B42318]" : "text-[#1E7B4A]")}>{kip(total - cost)}</span></div>
+            <div className="mt-1 flex items-baseline justify-between"><span className="font-semibold">ລວມທັງບິນ</span><span className="text-2xl font-bold text-adm-ink">{kip(total)}</span></div>
+            {lines.some((l) => l.unitCost == null) && <p className="text-xs text-[#6E6268]">* ບາງລາຍການບໍ່ມີຕົ້ນທຶນ</p>}
+            <FormError error={remove.error} />
+          </div>
+        </>
+      ) : null}
 
       {deleting && (
         <ConfirmDialog
-          title="ລຶບລາຍການຂາຍນີ້?"
+          title="ລຶບລາຍການນີ້ອອກຈາກບິນ?"
           confirmLabel="ລຶບ"
           tone="danger"
           busy={remove.isPending}
           onClose={() => setDeleting(null)}
           onConfirm={() => remove.mutate(deleting.id, { onSettled: () => setDeleting(null) })}
         >
-          {deleting.label}
+          {deleting.item} × {deleting.qty} ({kip(deleting.qty * deleting.unitPrice)}) · ຈະບໍ່ນັບໃນຍອດຂາຍອີກ
         </ConfirmDialog>
       )}
-    </>
+    </dialog>
   );
 }

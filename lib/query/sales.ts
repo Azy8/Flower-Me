@@ -21,7 +21,7 @@ const one = (rows: unknown[]) => {
 
 /* ---------------- Sales ---------------- */
 
-const SALE_COLUMNS = "id,soldOn:sold_on,productId:product_id,item,qty,unitPrice:unit_price,unitCost:unit_cost,note,bill,isOrder:is_order,fulfilledAt:fulfilled_at,dueOn:due_on";
+const SALE_COLUMNS = "id,soldOn:sold_on,productId:product_id,item,qty,unitPrice:unit_price,unitCost:unit_cost,note,bill,isOrder:is_order,fulfilledAt:fulfilled_at,dueOn:due_on,preparedAt:prepared_at,billNo:bill_no";
 
 export const useSales = (f: RangeFilters) =>
   useQuery({
@@ -96,12 +96,16 @@ export function useSaleMutations() {
         for (const c of status) groups.set(c.availability, [...(groups.get(c.availability) ?? []), c.id]);
         for (const [availability, ids] of groups) unwrap(await db().from("products").update({ availability }).in("id", ids).select("id"));
         const bill = crypto.randomUUID();
+        // Readable number for the whole cart (#105). null = not the owner (RLS would refuse the insert too).
+        const billNo = unwrap(await db().rpc("next_bill_no")) as number | null;
+        if (billNo == null) throw new ApiError(403, "NOT_SHOP_OWNER");
         unwrap(
           await db()
             .from("sales")
             .insert(
               d.lines.map((l) => ({
                 bill,
+                bill_no: billNo,
                 sold_on: d.soldOn,
                 product_id: l.productId,
                 item: l.item,
@@ -138,7 +142,10 @@ function toBills(rows: Sale[]): OrderBill[] {
   const bills = new Map<string, OrderBill>();
   for (const s of rows) {
     const key = s.bill ?? `line-${s.id}`;
-    const b = bills.get(key) ?? { key, soldOn: s.soldOn, dueOn: s.dueOn ?? s.soldOn, note: s.note, fulfilledAt: s.fulfilledAt, lines: [], total: 0 };
+    const stage = s.fulfilledAt ? "done" : s.preparedAt ? "waiting" : "prepare";
+    const b = bills.get(key) ?? { key, billNo: s.billNo, stage, soldOn: s.soldOn, dueOn: s.dueOn ?? s.soldOn, note: s.note, fulfilledAt: s.fulfilledAt, lines: [], total: 0 };
+    // A bill is only "waiting" once every order line is prepared.
+    if (stage === "prepare") b.stage = "prepare";
     b.lines.push(s);
     b.total += s.qty * s.unitPrice;
     bills.set(key, b);
@@ -177,7 +184,24 @@ export const useFulfilledOrders = () =>
     },
   });
 
-/** Mark a bill's order lines done (or undo it). */
+/** Order lines prepared (→ waiting for delivery), or back to "prepare". */
+export function usePrepareOrder() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ ids, done }: { ids: number[]; done: boolean }) =>
+      one(unwrap(await db().from("sales").update({ prepared_at: done ? new Date().toISOString() : null }).in("id", ids).eq("is_order", true).is("fulfilled_at", null).select("id"))),
+    onSuccess: () => qc.invalidateQueries({ queryKey: qk.sales.all }),
+  });
+}
+
+/** Every line of one bill (the bill detail opened from the sales list). */
+export const useBill = (billNo: number) =>
+  useQuery({
+    queryKey: qk.sales.bill(billNo),
+    queryFn: async () => unwrap(await db().from("sales").select(SALE_COLUMNS).eq("bill_no", billNo).order("id")) as unknown as Sale[],
+  });
+
+/** Mark a bill's order lines delivered (or undo it). */
 export function useFulfillOrder() {
   const qc = useQueryClient();
   return useMutation({
