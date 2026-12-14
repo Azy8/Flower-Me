@@ -726,10 +726,6 @@ function BillDetail({ billNo, onClose }: { billNo: number; onClose: () => void }
   useEffect(() => {
     ref.current?.showModal();
   }, []);
-  // The last line was deleted: nothing left to show.
-  useEffect(() => {
-    if (bill.data && !bill.data.length) ref.current?.close();
-  }, [bill.data]);
 
   const photos = new Map((options.data ?? []).map((p) => [p.id, p.images]));
   const lines = bill.data ?? [];
@@ -742,7 +738,9 @@ function BillDetail({ billNo, onClose }: { billNo: number; onClose: () => void }
     <dialog
       ref={ref}
       aria-labelledby="bill-title"
-      onClose={onClose}
+      // React passes the inner confirm dialog's "close" up to here too: only react to THIS dialog closing,
+      // so cancelling or confirming a delete keeps the bill open.
+      onClose={(e) => e.target === e.currentTarget && onClose()}
       onClick={(e) => e.target === e.currentTarget && ref.current?.close()}
       className="mx-auto mt-auto mb-0 max-h-[92dvh] w-full max-w-3xl flex-col rounded-t-[22px] border-0 bg-white p-0 text-[#2B2226] shadow-2xl backdrop:bg-black/45 open:flex open:animate-card-pop"
     >
@@ -814,7 +812,13 @@ function BillDetail({ billNo, onClose }: { billNo: number; onClose: () => void }
             <FormError error={remove.error} />
           </div>
         </>
-      ) : null}
+      ) : (
+        // Every line was deleted: the bill stays open (closed only by the owner) and says so.
+        <div className="flex flex-col items-center gap-3 px-4 py-12 text-center text-[#6E6268]">
+          ບິນນີ້ບໍ່ມີລາຍການແລ້ວ
+          <button type="button" onClick={() => ref.current?.close()} className="btn-outline min-h-11 rounded-xl text-sm">ປິດ</button>
+        </div>
+      )}
 
       {deleting && (
         <ConfirmDialog
