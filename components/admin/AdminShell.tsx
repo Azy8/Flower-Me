@@ -99,7 +99,8 @@ function AdminHeader({ name, email, logoUrl }: { name: string; email: string; lo
 
   return (
     <div className="sticky top-0 z-20 border-b border-adm-line bg-white">
-      <div className="flex items-center justify-between gap-2.5 px-4 pt-3 pb-1.5">
+      {/* Row 1: logo + full shop name (wraps instead of being cut off on phones) + sale button. */}
+      <div className="flex items-center justify-between gap-2.5 px-4 pt-3">
         <div className="flex min-w-0 items-center gap-2.5">
           {logoUrl ? (
             // eslint-disable-next-line @next/next/no-img-element
@@ -107,18 +108,19 @@ function AdminHeader({ name, email, logoUrl }: { name: string; email: string; lo
           ) : (
             <span className="flex-none text-adm"><Icon name="leaf" size={24} /></span>
           )}
-          <div className="min-w-0">
-            <div className="leading-tight font-bold">{name}</div>
-            <div className="truncate text-xs text-[#6E6268]">{email}</div>
-          </div>
+          <div className="min-w-0 leading-tight font-bold">{name}</div>
         </div>
-        <div className="flex items-center">
-          <Link href="/sale" aria-label={pending ? `ໜ້າຂາຍ (ອໍເດີລໍຖ້າ ${pending})` : undefined} className="relative mr-1 flex min-h-10 items-center gap-1.5 rounded-full bg-adm px-3.5 text-sm font-bold whitespace-nowrap text-white">
-            <Icon name="cart" size={18} />
-            ໜ້າຂາຍ
-            {/* Orders waiting to be made (refreshed every minute). */}
-            {pending > 0 && <CountBadge n={pending} className="absolute -top-1.5 -right-1.5 ring-2 ring-white" />}
-          </Link>
+        <Link href="/sale" aria-label={pending ? `ໜ້າຂາຍ (ອໍເດີລໍຖ້າ ${pending})` : undefined} className="relative flex min-h-10 flex-none items-center gap-1.5 rounded-full bg-adm px-3.5 text-sm font-bold whitespace-nowrap text-white">
+          <Icon name="cart" size={18} />
+          ໜ້າຂາຍ
+          {/* Orders waiting to be made (refreshed every minute). */}
+          {pending > 0 && <CountBadge n={pending} className="absolute -top-1.5 -right-1.5 ring-2 ring-white" />}
+        </Link>
+      </div>
+      {/* Row 2: account email + shop / password / logout icons. */}
+      <div className="flex items-center justify-between gap-2 pr-2 pl-4">
+        <div className="min-w-0 truncate text-xs text-[#6E6268]">{email}</div>
+        <div className="flex flex-none text-[#4A3F44]">
           <a href="/" target="_blank" rel="noopener noreferrer" aria-label="ເບິ່ງໜ້າຮ້ານ" className="grid size-11 place-items-center"><Icon name="store" /></a>
           <Link href="/admin/password" aria-label="ປ່ຽນລະຫັດຜ່ານ" className="grid size-11 place-items-center"><Icon name="lock" /></Link>
           <button type="button" onClick={logout} aria-label="ອອກຈາກລະບົບ" className="grid size-11 cursor-pointer place-items-center"><Icon name="logout" /></button>
