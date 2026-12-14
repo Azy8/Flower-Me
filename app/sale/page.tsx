@@ -187,8 +187,8 @@ function Pos({ cart, setCart, onOrders }: { cart: Line[]; setCart: (f: (c: Line[
           onSaved={(summary: { text: string; orders: number }) => {
             setCart(() => []);
             setSheet(false);
-            // Slides down at the top; with order lines it offers a shortcut to the orders tab.
-            toast.success(`ບັນທຶກການຂາຍແລ້ວ ${summary.text}`, summary.orders > 0 ? { label: `${summary.orders} ອໍເດີ ›`, onClick: onOrders } : undefined);
+            // Slides down at the top, with a shortcut to the orders tab (every bill waits there for delivery).
+            toast.success(`ບັນທຶກການຂາຍແລ້ວ ${summary.text}`, { label: summary.orders > 0 ? `${summary.orders} ອໍເດີ ›` : "ລໍຖ້າສົ່ງ ›", onClick: onOrders });
           }}
         />
       )}
@@ -444,7 +444,7 @@ const NEXT: Record<OpenStage, { button: string; title: string; icon: "check" | "
 /**
  * Which lines of a bill a tab shows and acts on:
  * - ຈັດກຽມ: only the order lines still to make (confirm / cancel just those);
- * - ລໍຖ້າສົ່ງ: the whole bill (ready lines of a mixed bill wait here from the sale on), delivered together.
+ * - ລໍຖ້າສົ່ງ: the whole bill (ready lines wait here from the sale on), delivered together.
  */
 const tabLines = (b: OrderBill, stage: OpenStage) => (stage === "prepare" ? b.toPrepare : b.lines);
 const inTab = (b: OrderBill, stage: OpenStage) => (stage === "prepare" ? b.toPrepare.length > 0 : b.lines.some((l) => l.preparedAt));
@@ -706,7 +706,7 @@ function Tile({ label, value, sub, strong, tone }: { label: string; value: strin
 /** Status chip of a sale line (in the sales list and the bill detail). */
 function lineStatus(s: Sale): { label: string; tone: string } {
   if (!s.isOrder) {
-    // A ready line of a mixed bill follows the bill's delivery; a plain counter sale is just sold.
+    // A ready line follows its bill's delivery; old sales (before every bill was delivered) are just sold.
     if (!s.preparedAt) return { label: "ຂາຍແລ້ວ", tone: "bg-[#F4EEF0] text-[#6E6268]" };
     if (s.fulfilledAt) return { label: "ພ້ອມສົ່ງ · ສຳເລັດ", tone: "bg-[#E3F4EA] text-[#14633A]" };
     return { label: "ພ້ອມສົ່ງ · ລໍຖ້າສົ່ງ", tone: "bg-[#E4ECFB] text-[#1D4A9E]" };

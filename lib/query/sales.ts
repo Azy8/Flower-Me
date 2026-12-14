@@ -99,7 +99,6 @@ export function useSaleMutations() {
         // Readable number for the whole cart (#105). null = not the owner (RLS would refuse the insert too).
         const billNo = unwrap(await db().rpc("next_bill_no")) as number | null;
         if (billNo == null) throw new ApiError(403, "NOT_SHOP_OWNER");
-        const mixed = d.lines.some((l) => l.isOrder);
         const now = new Date().toISOString();
         unwrap(
           await db()
@@ -116,8 +115,8 @@ export function useSaleMutations() {
                 unit_cost: l.unitCost,
                 is_order: l.isOrder,
                 due_on: l.isOrder ? d.dueOn : null,
-                // Mixed bill: ready lines go straight to "ລໍຖ້າສົ່ງ" and are delivered with the order lines.
-                prepared_at: !l.isOrder && mixed ? now : null,
+                // Every bill is delivered: ready lines go straight to "ລໍຖ້າສົ່ງ" (with the order lines, if any).
+                prepared_at: l.isOrder ? null : now,
                 note: d.note || null,
               })),
             ),
@@ -142,7 +141,7 @@ export function useSaleMutations() {
 
 /* ---------------- Made-to-order queue ---------------- */
 
-/** Lines in the delivery flow: order lines, and ready lines of a mixed bill (sold with prepared_at set). */
+/** Lines in the delivery flow: order lines, and ready lines (sold with prepared_at set; sales before this change have it null). */
 const IN_FLOW = "is_order.eq.true,prepared_at.not.is.null";
 
 /** Group delivery-flow lines into bills (old rows without a bill id are a bill on their own). */
