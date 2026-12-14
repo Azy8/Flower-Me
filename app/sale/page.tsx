@@ -458,6 +458,7 @@ function Orders() {
   const cancel = useCancelOrder();
   const [view, setView] = useState<OrderStage>("prepare");
   const [ask, setAsk] = useState<{ bill: OrderBill; stage: OpenStage; action: "next" | "cancel" } | null>(null);
+  const [undo, setUndo] = useState<OrderBill | null>(null); // finished bill to send back to "ລໍຖ້າສົ່ງ"
 
   const photos = useMemo(() => new Map((options.data ?? []).map((p) => [p.id, p.images])), [options.data]);
   const busy = prepare.isPending || fulfill.isPending || cancel.isPending;
@@ -539,7 +540,7 @@ function Orders() {
               <OrderCard key={b.key} bill={b} lines={b.lines} photos={photos}>
                 <span className="flex flex-1 items-center text-xs font-semibold text-[#14633A]">✓ ສົ່ງແລ້ວ {b.fulfilledAt && fmtDay(b.fulfilledAt.slice(0, 10))}</span>
                 {/* Undo a mistaken confirm: the bill goes back to "waiting for delivery". */}
-                <button type="button" disabled={busy} onClick={() => fulfill.mutate({ ids: ids(b.lines), done: false })} className="btn min-h-10 rounded-xl border border-adm-line bg-white px-3 text-xs font-semibold text-[#6E6268]">
+                <button type="button" disabled={busy} onClick={() => setUndo(b)} className="btn min-h-10 rounded-xl border border-adm-line bg-white px-3 text-xs font-semibold text-[#6E6268]">
                   ກັບໄປລໍຖ້າສົ່ງ
                 </button>
               </OrderCard>
@@ -556,6 +557,21 @@ function Orders() {
         list(inStage(view), view)
       )}
       <FormError error={prepare.error ?? fulfill.error ?? cancel.error} />
+
+      {undo && (
+        <ConfirmDialog
+          title={`ຍ້າຍ ບິນ #${undo.billNo} ກັບໄປ “ລໍຖ້າສົ່ງ”?`}
+          confirmLabel="ກັບໄປລໍຖ້າສົ່ງ"
+          tone="primary"
+          busy={busy}
+          onClose={() => setUndo(null)}
+          onConfirm={() => fulfill.mutate({ ids: ids(undo.lines), done: false }, { onSettled: () => setUndo(null) })}
+        >
+          <span className="block">{undo.lines.map((l) => `${l.item} × ${l.qty}`).join(", ")} · {kip(sum(undo.lines))}</span>
+          {undo.note && <span className="block">{undo.note}</span>}
+          <span className="mt-1.5 block">ໃຊ້ເມື່ອກົດ “ຢືນຢັນຈັດສົ່ງ” ຜິດ · ບິນນີ້ຈະກັບໄປລໍຖ້າສົ່ງອີກຄັ້ງ</span>
+        </ConfirmDialog>
+      )}
 
       {ask && (
         <ConfirmDialog
