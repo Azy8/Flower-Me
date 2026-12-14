@@ -60,7 +60,7 @@ export default function CardsPage() {
                 {/* group: hovering the row also animates the thumbnail, title and arrow */}
                 <Link
                   href={`/admin/cards/edit?id=${c.id}`}
-                  className="group relative flex items-center gap-3 px-3 py-2.5 transition-colors duration-200 before:absolute before:inset-y-2 before:left-0 before:w-1 before:scale-y-0 before:rounded-r-full before:bg-adm before:transition-transform hover:bg-adm-bg hover:before:scale-y-100 focus-visible:bg-adm-bg active:bg-adm-soft/60"
+                  className="group row-hover flex items-center gap-3 px-3 py-2.5"
                 >
                   <div className="grid size-11 flex-none place-items-center overflow-hidden rounded-xl bg-adm-soft text-xl transition-transform duration-200 group-hover:scale-105">
                     {/* eslint-disable-next-line @next/next/no-img-element */}

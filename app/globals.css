@@ -149,7 +149,7 @@
 
 /* Admin form controls */
 @utility field {
-  @apply min-h-[50px] w-full rounded-xl border-2 border-adm-line bg-white px-3.5 text-base text-[#2B2226] placeholder:text-[#8A7E84];
+  @apply min-h-[50px] w-full rounded-xl border-2 border-adm-line bg-white px-3.5 text-base text-[#2B2226] transition-colors duration-200 placeholder:text-[#8A7E84] hover:border-adm/45 focus:border-adm;
 }
 @utility label {
   @apply text-[13px] font-bold;
@@ -162,12 +162,31 @@
 }
 @utility btn {
   @apply inline-flex min-h-[50px] cursor-pointer items-center justify-center gap-2 rounded-full px-5 font-bold disabled:cursor-not-allowed disabled:opacity-50;
+  /* Hover: rises a little, soft shadow, slightly brighter. Press (scale) comes from the base rule below. */
+  &:not(:disabled):hover {
+    translate: 0 -2px;
+    box-shadow: 0 8px 18px rgb(0 0 0 / 0.14);
+    filter: brightness(1.06);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    &:not(:disabled):hover {
+      translate: none;
+    }
+  }
 }
 @utility btn-primary {
   @apply btn bg-adm text-white;
 }
 @utility btn-outline {
-  @apply btn border-2 border-[#2B2226] bg-white font-semibold text-[#2B2226];
+  @apply btn border-2 border-[#2B2226] bg-white font-semibold text-[#2B2226] hover:bg-[#F4EEF0];
+}
+
+/*
+ * List row hover (admin lists): background tint + an accent bar growing on the left edge.
+ * The row needs no extra markup; "relative" positions the bar.
+ */
+@utility row-hover {
+  @apply relative transition-colors duration-200 before:pointer-events-none before:absolute before:inset-y-2 before:left-0 before:w-1 before:scale-y-0 before:rounded-r-full before:bg-adm before:transition-transform before:duration-200 hover:bg-adm-bg hover:before:scale-y-100 focus-within:bg-adm-bg active:bg-adm-soft/60;
 }
 /* Platform form controls */
 @utility p-input {
@@ -310,5 +329,47 @@ html:has(dialog[open]) {
 @media (prefers-reduced-motion: reduce) {
   .shop-skeleton {
     animation: none;
+  }
+}
+
+/* ---------------- Hover & press feedback for every button, link and tab (whole site) ---------------- */
+@layer base {
+  /* Smooth color / shadow / size changes everywhere (individual transform properties, so this never
+     fights the "lift" utility's translate or Tailwind's scale utilities). */
+  :where(button, a, [role="tab"], summary, select) {
+    transition:
+      background-color 0.2s ease,
+      border-color 0.2s ease,
+      color 0.2s ease,
+      box-shadow 0.2s ease,
+      filter 0.2s ease,
+      opacity 0.2s ease,
+      translate 0.25s ease,
+      scale 0.15s ease;
+  }
+  /* Press: a quick shrink, so every tap feels answered (phones have no hover). */
+  :where(button, a, [role="tab"]):not(:disabled):active {
+    scale: 0.97;
+  }
+  /* Icon-only buttons (they have an aria-label and no background of their own): soft round tint. */
+  :where(button, a)[aria-label]:not([class*="bg-"]):not(:disabled):hover {
+    background-color: color-mix(in oklab, currentColor 10%, transparent);
+  }
+  /* Filled buttons / chips that aren't .btn: slightly brighter on hover. */
+  :where(button, a)[class*=" bg-"]:not(.btn, .btn-primary, .btn-outline, .lift):not(:disabled):hover {
+    filter: brightness(1.05);
+  }
+  /* Outlined chips (category / filter pills): border takes the accent color. */
+  :where(button)[class*="border-adm-line"]:not(:disabled):hover {
+    border-color: color-mix(in oklab, var(--a) 50%, white);
+  }
+  /* Tabs that aren't selected: accent color on hover. */
+  [role="tab"][aria-selected="false"]:hover {
+    color: var(--a, var(--t-accent-text, inherit));
+  }
+  @media (prefers-reduced-motion: reduce) {
+    :where(button, a, [role="tab"]):not(:disabled):active {
+      scale: none;
+    }
   }
 }

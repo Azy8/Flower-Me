@@ -31,7 +31,7 @@ export default function SongsPage() {
           <ul className={cx("overflow-hidden rounded-2xl border border-adm-line bg-white transition-opacity", songs.isPlaceholderData && "opacity-50")}>
             {songs.data.items.map((s) => (
               <li key={s.id} className="border-b border-adm-line last:border-0">
-                <Link href={`/admin/songs/edit?id=${s.id}`} className="flex items-center gap-3 px-3 py-2.5 hover:bg-adm-bg">
+                <Link href={`/admin/songs/edit?id=${s.id}`} className="group row-hover flex items-center gap-3 px-3 py-2.5">
                   <span className="grid size-11 flex-none place-items-center rounded-xl bg-adm-soft text-adm"><Icon name="music" /></span>
                   <div className="min-w-0 flex-1">
                     <div className="truncate font-semibold">{s.title}</div>

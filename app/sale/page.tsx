@@ -152,7 +152,7 @@ function Pos({ cart, setCart, onOrders }: { cart: Line[]; setCart: (f: (c: Line[
           {products.map((p) => {
             const n = inCart(p.id);
             return (
-              <li key={p.id} className={cx("overflow-hidden rounded-2xl border-2 bg-white", n ? "border-adm" : "border-adm-line")}>
+              <li key={p.id} className={cx("lift overflow-hidden rounded-2xl border-2 bg-white", n ? "border-adm" : "border-adm-line hover:border-adm/40")}>
                 <button
                   type="button"
                   onClick={() => add(p)}
@@ -296,7 +296,7 @@ function CartSheet({ cart, setCart, onClose, onSaved }: { cart: Line[]; setCart:
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-3">
         <ul className="flex flex-col divide-y divide-adm-line">
           {cart.map((l) => (
-            <li key={l.key} className="flex flex-col gap-2 py-2.5">
+            <li key={l.key} className="row-hover -mx-2 flex flex-col gap-2 rounded-xl px-2 py-2.5">
               <div className="flex items-start justify-between gap-2">
                 <div className="font-bold">{l.item}</div>
                 <button type="button" aria-label={`ເອົາ ${l.item} ອອກ`} onClick={() => remove(l.key)} className="-mt-2 -mr-2 grid size-10 flex-none cursor-pointer place-items-center rounded-full text-[#B42318]"><Icon name="trash" size={18} /></button>
@@ -566,7 +566,7 @@ function Orders() {
 function OrderCard({ bill: b, photos, children }: { bill: OrderBill; photos: Map<number, string[]>; children: ReactNode }) {
   const late = b.fulfilledAt ? 0 : daysBetween(b.dueOn, todayIso()); // > 0 = past the pickup date
   return (
-    <li className="flex flex-col gap-2.5 rounded-2xl border border-adm-line bg-white p-3">
+    <li className="lift flex flex-col gap-2.5 rounded-2xl border border-adm-line bg-white p-3 hover:border-adm/40">
       <div className="flex items-center justify-between gap-2">
         <span className="rounded-lg bg-adm-soft px-2 py-0.5 text-sm font-bold text-adm-ink">ບິນ #{b.billNo}</span>
         <span className="font-bold whitespace-nowrap">{kip(b.total)}</span>
@@ -689,7 +689,7 @@ function SaleList({ filters, setPage }: { filters: Parameters<typeof useSales>[0
           const sameBill = i > 0 && items[i - 1].billNo === s.billNo;
           return (
             <li key={s.id} className={cx(i > 0 && (sameBill ? "border-l-4 border-l-adm-soft" : "border-t border-adm-line"))}>
-              <button type="button" onClick={() => setOpen(s.billNo)} className="flex w-full cursor-pointer items-center gap-3 px-3.5 py-3 text-left hover:bg-adm-bg">
+              <button type="button" onClick={() => setOpen(s.billNo)} className="row-hover flex w-full cursor-pointer items-center gap-3 px-3.5 py-3 text-left">
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span className="text-xs font-bold text-adm-ink">#{s.billNo}</span>
@@ -777,7 +777,7 @@ function BillDetail({ billNo, onClose }: { billNo: number; onClose: () => void }
 
             <ul className="flex flex-col divide-y divide-adm-line rounded-2xl border border-adm-line">
               {lines.map((l) => (
-                <li key={l.id} className="flex items-center gap-2.5 p-2.5">
+                <li key={l.id} className="row-hover flex items-center gap-2.5 p-2.5">
                   <span className="relative size-14 flex-none overflow-hidden rounded-xl bg-[#F4EEF0]">
                     <ProductImage product={{ id: l.productId ?? l.id, images: (l.productId != null && photos.get(l.productId)) || [] }} />
                   </span>
