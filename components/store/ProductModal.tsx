@@ -3,11 +3,12 @@
 import { createContext, use, useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { Icon } from "@/components/icons";
 import { AvailabilityBadge } from "@/components/store/AvailabilityBadge";
-import { cx, kip, TAG_LABEL } from "@/lib/format";
+import { cx, kip } from "@/lib/format";
 import { productPath, siteUrl } from "@/lib/site";
 import type { Product, PublicShop } from "@/lib/types";
 import { ContactButtons } from "./ContactButtons";
 import { ProductImage } from "./ProductImage";
+import { TagBadges } from "./TagBadges";
 
 const OpenProduct = createContext<((p: Product) => void) | null>(null);
 
@@ -53,7 +54,8 @@ function ProductDialog({ shop, product: p, arch, onClose }: { shop: PublicShop; 
   const slides = Math.max(p.images.length, 1);
   // Pre-typed WhatsApp/LINE message: the shop instantly knows which design the customer wants.
   const message = `ສະບາຍດີ ສົນໃຈ "${p.name}" (${kip(p.price)})\n${siteUrl(productPath(p.id))}`;
-  const rows = [["ຂະໜາດຊໍ່", p.size], ["ເວລາທີ່ໃຊ້ຈັດ", p.prepTime]].filter(([, v]) => v);
+  // Prep time only matters for made-to-order products (a ready one is handed over right away).
+  const rows = [["ຂະໜາດຊໍ່", p.size], ["ເວລາທີ່ໃຊ້ຈັດ", p.availability === "ORDER" ? p.prepTime : null]].filter(([, v]) => v);
   const round = arch ? "rounded-full" : "rounded-[14px]";
 
   return (
@@ -73,11 +75,11 @@ function ProductDialog({ shop, product: p, arch, onClose }: { shop: PublicShop; 
         >
           {Array.from({ length: slides }, (_, i) => (
             <div key={i} className="relative aspect-[4/5] max-h-[52dvh] w-full flex-none snap-center">
-              <ProductImage product={p} index={i} alt={i === 0 ? p.name : ""} />
+              <ProductImage product={p} index={i} alt={i === 0 ? p.name : ""} fit="contain" />
             </div>
           ))}
         </div>
-        {p.tag && <span className="absolute top-3.5 left-3.5 rounded-full bg-accent px-3 py-1 text-[13px] font-semibold text-on-accent">{TAG_LABEL[p.tag]}</span>}
+        <TagBadges tags={p.tags} size="md" className="absolute top-3.5 right-16 left-3.5" />
         <button type="button" onClick={() => ref.current?.close()} aria-label="ປິດ" className="absolute top-3 right-3 grid size-11 cursor-pointer place-items-center rounded-full bg-card/95 shadow-md">
           <Icon name="close" />
         </button>

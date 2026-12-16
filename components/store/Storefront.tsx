@@ -3,9 +3,10 @@ import { cx } from "@/lib/format";
 import { theme as getTheme, themeVars } from "@/lib/themes";
 import type { Product, PublicShop } from "@/lib/types";
 import { Catalog } from "./Catalog";
+import { FeaturedCarousel } from "./FeaturedCarousel";
 import { ContactButtons } from "./ContactButtons";
 import { ProductImage } from "./ProductImage";
-import { ProductLink, ProductModalProvider } from "./ProductModal";
+import { ProductModalProvider } from "./ProductModal";
 import { ScrollTop } from "./ScrollTop";
 
 type Theme = ReturnType<typeof getTheme>;
@@ -28,7 +29,7 @@ const accentBtn = (t: Theme) => (t.hero === t.accent ? "bg-on-accent text-accent
 export function Storefront({ shop, preview = false }: { shop: PublicShop; preview?: boolean }) {
   const t = getTheme(shop.theme);
   // Featured strip = only products the owner tagged "ແນະນຳ" (RECOMMENDED), newest first (API order).
-  const featured = shop.products.filter((p) => p.tag === "RECOMMENDED").slice(0, 10);
+  const featured = shop.products.filter((p) => p.tags.includes("RECOMMENDED")).slice(0, 10);
   // Hero cover (editorial theme only): the newest recommended product, else the newest product.
   const cover = featured[0] ?? shop.products[0];
 
@@ -38,7 +39,8 @@ export function Storefront({ shop, preview = false }: { shop: PublicShop; previe
       <ProductModalProvider shop={shop} arch={t.arch}>
         <ShopHeader shop={shop} t={t} />
         <Hero shop={shop} t={t} cover={cover} />
-        {featured.length >= 3 && <Featured items={featured} t={t} />}
+        {/* Swipeable "ແນະນຳ" row between the hero and the catalog (auto-play off in theme previews). */}
+        <FeaturedCarousel items={featured} arch={t.arch} auto={!preview} />
         <Catalog products={shop.products} categories={shop.categories} layout={t.layout} />
         {t.layout === "magazine" && <OrderSteps />}
         <Contact shop={shop} t={t} />
@@ -146,56 +148,6 @@ function Hero({ shop, t, cover }: { shop: PublicShop; t: Theme; cover?: Product 
       );
     }
   }
-}
-
-/** Cards per half of the track: enough to be wider than any screen (16 × ~180px ≈ 2900px). */
-const MIN_PER_HALF = 16;
-/** Seconds per card, so the speed stays the same whatever the number of cards. */
-const SEC_PER_CARD = 3;
-
-/**
- * Auto-scrolling featured strip. The track holds two identical halves and slides by exactly -50%,
- * so the end joins the start seamlessly. With few products (e.g. 3) the same products are repeated
- * inside each half until it is wider than the screen; otherwise a gap would show before the loop restarts.
- */
-function Featured({ items, t }: { items: Product[]; t: Theme }) {
-  const reps = Math.ceil(MIN_PER_HALF / items.length);
-  const half = Array.from({ length: reps }, (_, r) => items.map((p) => ({ p, r }))).flat();
-  const gallery = t.layout === "gallery";
-  const card = cx(
-    "relative block flex-none overflow-hidden bg-art",
-    gallery ? "h-[250px] w-[180px] rounded-[26px]" : "h-[224px] w-[164px]",
-    t.arch ? "rounded-t-full rounded-b-2xl" : !gallery && "rounded-[calc(var(--t-radius)+4px)]",
-  );
-  // Only the very first set is real for screen readers / keyboard; every repeat is decorative.
-  // gap via margin (not flex gap) so both halves are exactly the same width → no jump at the loop point.
-  const row = (copy: boolean) => (
-    <div aria-hidden={copy || undefined} className="flex">
-      {half.map(({ p, r }) => {
-        const repeat = copy || r > 0;
-        return (
-          <ProductLink
-            key={`${r}-${p.id}`}
-            product={p}
-            aria-label={p.name}
-            tabIndex={repeat ? -1 : undefined}
-            aria-hidden={repeat || undefined}
-            className={cx(card, "ml-3.5", repeat && "marquee-copy")}
-          >
-            <ProductImage product={p} />
-          </ProductLink>
-        );
-      })}
-    </div>
-  );
-  return (
-    <section aria-label="ແບບເດັ່ນຂອງຮ້ານ" className="marquee overflow-hidden pt-4 pb-2">
-      <div className="marquee-track flex w-max" style={{ animationDuration: `${half.length * SEC_PER_CARD}s` }}>
-        {row(false)}
-        {row(true)}
-      </div>
-    </section>
-  );
 }
 
 function OrderSteps() {

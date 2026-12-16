@@ -51,7 +51,11 @@ export const ProductSchema = z.object({
     .regex(/^\d+$/, "ກະລຸນາໃສ່ລາຄາເປັນຕົວເລກ")
     .transform(Number),
   categoryId: z.number({ error: "ກະລຸນາເລືອກໝວດໝູ່" }).int().positive("ກະລຸນາເລືອກໝວດໝູ່"),
-  tag: z.enum(["BESTSELLER", "NEW", "RECOMMENDED", "PROMOTION"]).nullable(),
+  // Several labels per product; duplicates removed (the DB caps the array at 4 = one of each).
+  tags: z
+    .array(z.enum(["BESTSELLER", "NEW", "RECOMMENDED", "PROMOTION"]))
+    .max(4)
+    .transform((t) => [...new Set(t)]),
   availability: z.enum(["ORDER", "READY"]).nullable(),
   description: text(2000),
   size: text(60),
@@ -68,7 +72,7 @@ export const productDefaults = (p: AdminProduct | undefined, firstCategoryId?: n
   name: p?.name ?? "",
   price: p ? String(p.price) : "",
   categoryId: p?.categoryId ?? firstCategoryId ?? 0,
-  tag: p?.tag ?? null,
+  tags: p?.tags ?? [],
   availability: p?.availability ?? null,
   description: blank(p?.description),
   size: blank(p?.size),

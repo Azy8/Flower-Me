@@ -9,6 +9,7 @@ import type { Layout } from "@/lib/themes";
 import type { Category, Product, ProductTag } from "@/lib/types";
 import { ProductImage } from "./ProductImage";
 import { ProductLink } from "./ProductModal";
+import { TagBadges } from "./TagBadges";
 
 type Group = { id: number | null; name: string; items: Product[] };
 type Props = { products: Product[]; categories: Category[]; layout: Layout };
@@ -50,12 +51,12 @@ export function Catalog({ products, categories, layout }: Props) {
   }
 
   const inCat = active === null ? products : (groups.find((g) => g.id === active)?.items ?? []);
-  const filtered = tag === "all" ? inCat : inCat.filter((p) => p.tag === tag);
+  const filtered = tag === "all" ? inCat : inCat.filter((p) => p.tags.includes(tag));
   const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const current = Math.min(page, pages);
   const items = filtered.slice((current - 1) * PAGE_SIZE, current * PAGE_SIZE);
   const tabs: Group[] = [{ id: null, name: "ທັງໝົດ", items: products }, ...groups];
-  const usedTags = (Object.keys(TAG_LABEL) as ProductTag[]).filter((t) => products.some((p) => p.tag === t));
+  const usedTags = (Object.keys(TAG_LABEL) as ProductTag[]).filter((t) => products.some((p) => p.tags.includes(t)));
 
   const goTo = (n: number) => {
     setPage(n);
@@ -187,7 +188,7 @@ function CategoryNav({ tabs, active, onPick, layout }: { tabs: Group[]; active: 
 /* ---------------- Product card: one variant per layout ---------------- */
 
 function Item({ p, i, layout, cat }: { p: Product; i: number; layout: Layout; cat: string }) {
-  const tag = p.tag && <span className="absolute top-2.5 left-2.5 rounded-full bg-accent px-2.5 py-0.5 text-xs font-semibold text-on-accent">{TAG_LABEL[p.tag]}</span>;
+  const tag = <TagBadges tags={p.tags} className="absolute top-2.5 right-2.5 left-2.5" />;
   // Equal cards: names take exactly 2 lines of space (clamped), the price is pushed to the bottom (mt-auto),
   // and every card fills its grid row (h-full + flex-col) — so boxes and prices line up across a row.
   const nameHover = "transition-colors group-hover:text-accent-text";
@@ -247,7 +248,7 @@ function Item({ p, i, layout, cat }: { p: Product; i: number; layout: Layout; ca
             {price}
           </div>
           <div className="flex flex-col items-end gap-1.5">
-            {p.tag && <span className="rounded-full bg-accent px-2.5 py-0.5 text-[11px] font-semibold text-on-accent">{TAG_LABEL[p.tag]}</span>}
+            <TagBadges tags={p.tags} size="xs" className="justify-end" />
             <Icon name="chevron" className="text-muted transition-transform motion-safe:group-hover:translate-x-1" />
           </div>
         </ProductLink>

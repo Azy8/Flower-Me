@@ -12,7 +12,8 @@ export type Product = {
   id: number;
   name: string;
   price: number;
-  tag: ProductTag | null;
+  /** labels shown on the product (several allowed), e.g. ["BESTSELLER", "RECOMMENDED"] */
+  tags: ProductTag[];
   availability: Availability | null;
   description: string | null;
   size: string | null;

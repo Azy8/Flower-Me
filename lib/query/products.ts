@@ -14,7 +14,7 @@ import { likePattern, paged } from "./page";
 
 // Admin only: embeds the owner's cost price from product_costs (RLS: admins only; the public
 // storefront uses its own column list in lib/store.ts and never touches product_costs).
-export const PRODUCT_COLUMNS = "id,name,price,tag,availability,description,size,prepTime:prep_time,categoryId:category_id,visible,images,costRow:product_costs(cost)";
+export const PRODUCT_COLUMNS = "id,name,price,tags,availability,description,size,prepTime:prep_time,categoryId:category_id,visible,images,costRow:product_costs(cost)";
 type ProductRow = Omit<AdminProduct, "images" | "cost"> & { images: string[]; costRow: { cost: number } | null };
 export const toProduct = ({ costRow, ...r }: ProductRow): AdminProduct => ({ ...r, cost: costRow?.cost ?? null, images: r.images.map(fileUrl) });
 
@@ -23,7 +23,7 @@ const toRow = (d: ProductOutput) => ({
   name: d.name,
   price: d.price,
   category_id: d.categoryId,
-  tag: d.tag,
+  tags: d.tags,
   availability: d.availability,
   description: d.description || null, // "" → null so the storefront hides it
   size: d.size || null,
@@ -43,7 +43,7 @@ export const useProducts = (f: ProductFilters) =>
           let q = db().from("products").select(PRODUCT_COLUMNS, { count: "exact" }).order("sort").order("id", { ascending: false });
           if (f.q) q = q.ilike("name", likePattern(f.q)); // case-insensitive
           if (f.categoryId) q = q.eq("category_id", f.categoryId);
-          if (f.tag) q = f.tag === "none" ? q.is("tag", null) : q.eq("tag", f.tag as ProductTag);
+          if (f.tag) q = f.tag === "none" ? q.eq("tags", "{}") : q.contains("tags", [f.tag as ProductTag]);
           if (f.visible !== undefined) q = q.eq("visible", f.visible);
           return q;
         },

@@ -10,7 +10,8 @@ import { Icon } from "@/components/icons";
 import { ContactButtons } from "@/components/store/ContactButtons";
 import { ProductImage } from "@/components/store/ProductImage";
 import { AvailabilityBadge } from "@/components/store/AvailabilityBadge";
-import { cx, kip, TAG_LABEL } from "@/lib/format";
+import { TagBadges } from "@/components/store/TagBadges";
+import { cx, kip } from "@/lib/format";
 import { productPath, siteUrl } from "@/lib/site";
 import { useStorefront, useTabIcon } from "@/lib/store";
 import { theme, themeVars } from "@/lib/themes";
@@ -34,7 +35,8 @@ export function ProductView() {
   const slides = Math.max(p.images.length, 1);
   // Pre-typed WhatsApp/LINE message: the shop instantly knows which design the customer wants.
   const message = `ສະບາຍດີ ສົນໃຈ "${p.name}" (${kip(p.price)})\n${siteUrl(productPath(p.id))}`;
-  const rows = [["ຂະໜາດຊໍ່", p.size], ["ເວລາທີ່ໃຊ້ຈັດ", p.prepTime]].filter(([, v]) => v);
+  // Prep time only matters for made-to-order products (a ready one is handed over right away).
+  const rows = [["ຂະໜາດຊໍ່", p.size], ["ເວລາທີ່ໃຊ້ຈັດ", p.availability === "ORDER" ? p.prepTime : null]].filter(([, v]) => v);
 
   return (
     <div style={themeVars(t)} className="min-h-dvh bg-bg text-ink">
@@ -43,14 +45,14 @@ export function ProductView() {
           <div className="flex snap-x snap-mandatory overflow-x-auto" aria-label={`ຮູບ ${p.name}`}>
             {Array.from({ length: slides }, (_, i) => (
               <div key={i} className="relative aspect-[4/5] w-full flex-none snap-center">
-                <ProductImage product={p} index={i} alt={i === 0 ? p.name : ""} />
+                <ProductImage product={p} index={i} alt={i === 0 ? p.name : ""} fit="contain" />
               </div>
             ))}
           </div>
           <Link href="/" aria-label="ກັບໄປເບິ່ງແບບທັງໝົດ" className="absolute top-3.5 left-3.5 grid size-11 place-items-center rounded-full border border-line bg-card">
             <Icon name="back" size={22} />
           </Link>
-          {p.tag && <span className="absolute top-6 right-4 rounded-full bg-accent px-3 py-1 text-[13px] font-semibold text-on-accent">{TAG_LABEL[p.tag]}</span>}
+          <TagBadges tags={p.tags} size="md" className="absolute top-6 right-4 left-18 justify-end" />
           {slides > 1 && <span className="absolute right-4 bottom-4 rounded-full bg-black/55 px-2.5 py-0.5 text-xs text-white">{slides} ຮູບ · ເລື່ອນເບິ່ງ</span>}
         </div>
 

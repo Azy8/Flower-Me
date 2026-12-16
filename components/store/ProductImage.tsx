@@ -31,9 +31,23 @@ function Bouquet({ seed }: { seed: number }) {
   );
 }
 
-/** Fills its (sized, relative) parent: cover photo, or the bouquet placeholder. */
-export function ProductImage({ product, index = 0, alt = "" }: { product: Pick<Product, "id" | "images">; index?: number; alt?: string }) {
+/**
+ * Fills its (sized, relative) parent: photo, or the bouquet placeholder.
+ * fit="cover" (cards): cropped to fill, slight zoom on hover.
+ * fit="contain" (product detail): the WHOLE photo, never cropped or zoomed; a blurred copy fills the sides.
+ */
+export function ProductImage({ product, index = 0, alt = "", fit = "cover" }: { product: Pick<Product, "id" | "images">; index?: number; alt?: string; fit?: "cover" | "contain" }) {
   const src = product.images[index];
+  if (src && fit === "contain")
+    return (
+      <>
+        <span aria-hidden="true" className="shop-skeleton absolute inset-0" />
+        {/* eslint-disable-next-line @next/next/no-img-element -- decorative backdrop of the same photo */}
+        <img src={src} alt="" aria-hidden="true" loading="lazy" decoding="async" className="absolute inset-0 size-full scale-110 object-cover opacity-60 blur-xl" />
+        {/* eslint-disable-next-line @next/next/no-img-element -- images are pre-optimized WebP from our upload pipeline */}
+        <img src={src} alt={alt} loading="lazy" decoding="async" className="absolute inset-0 size-full object-contain" />
+      </>
+    );
   // ZOOM: grows slightly when the parent card (class "group") is hovered; motion-safe = off for reduced motion.
   const zoom = "transition-transform duration-500 ease-out motion-safe:group-hover:scale-[1.06]";
   return src ? (

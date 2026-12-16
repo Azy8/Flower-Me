@@ -78,15 +78,39 @@ export function ProductForm({ product, categories }: { product?: AdminProduct; c
               <input inputMode="numeric" placeholder="750000" className="field" aria-invalid={!!errors.price} {...register("price", { setValueAs: (v: string) => v.replace(/\D/g, "") })} />
             </Field>
           </div>
-          <div className="min-w-0 flex-1">
-            <Field label="ປ້າຍ">
-              <select className="field" {...register("tag", { setValueAs: (v) => (v || null) as ProductTag | null })}>
-                <option value="">ບໍ່ມີ</option>
-                {Object.entries(TAG_LABEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-              </select>
-            </Field>
-          </div>
         </div>
+
+        {/* Several labels per product: each one toggles on / off. */}
+        <Controller
+          control={control}
+          name="tags"
+          render={({ field }) => (
+            <fieldset className="flex flex-col gap-1.5">
+              <legend className="label mb-1.5">ປ້າຍ · ເລືອກໄດ້ຫຼາຍອັນ</legend>
+              <div className="flex flex-wrap gap-2">
+                {(Object.keys(TAG_LABEL) as ProductTag[]).map((t) => {
+                  const on = field.value.includes(t);
+                  return (
+                    <button
+                      key={t}
+                      type="button"
+                      aria-pressed={on}
+                      onClick={() => field.onChange(on ? field.value.filter((x) => x !== t) : [...field.value, t])}
+                      className={cx(
+                        "inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-full border-2 px-4 text-sm font-bold",
+                        on ? "border-adm bg-adm text-white" : "border-adm-line bg-white text-[#2B2226]",
+                      )}
+                    >
+                      {on && <Icon name="check" size={16} />}
+                      {TAG_LABEL[t]}
+                    </button>
+                  );
+                })}
+              </div>
+              <span className="hint">ປ້າຍ “ແນະນຳ” ຈະຂຶ້ນໃນແຖບເລື່ອນສິນຄ້າແນະນຳ ໜ້າຮ້ານ</span>
+            </fieldset>
+          )}
+        />
 
         <Controller
           control={control}
@@ -111,6 +135,12 @@ export function ProductForm({ product, categories }: { product?: AdminProduct; c
                 ))}
               </div>
               <span className="hint">ອໍເດີ = ຕ້ອງສັ່ງລ່ວງໜ້າ · ພ້ອມສົ່ງ = ມີຂອງພ້ອມສົ່ງເລີຍ</span>
+              {/* Prep time is shown to customers only for ອໍເດີ products, so it is asked only then. */}
+              {field.value === "ORDER" && (
+                <Field label="ເວລາທີ່ໃຊ້ຈັດ (ລູກຄ້າເຫັນເມື່ອເປັນ ອໍເດີ)" error={errors.prepTime?.message}>
+                  <input placeholder="ເຊັ່ນ 2-3 ຊົ່ວໂມງ, 1 ມື້" className="field" {...register("prepTime")} />
+                </Field>
+              )}
             </fieldset>
           )}
         />
@@ -123,18 +153,9 @@ export function ProductForm({ product, categories }: { product?: AdminProduct; c
           <textarea rows={4} placeholder="ເຊັ່ນ ຊະນິດດອກໄມ້ ຈຳນວນດອກ" className="field py-3 leading-relaxed" {...register("description")} />
         </Field>
 
-        <div className="flex gap-2.5">
-          <div className="min-w-0 flex-1">
-            <Field label="ຂະໜາດຊໍ່" error={errors.size?.message}>
-              <input placeholder="ເຊັ່ນ 30 × 45 ຊມ" className="field" {...register("size")} />
-            </Field>
-          </div>
-          <div className="min-w-0 flex-1">
-            <Field label="ເວລາທີ່ໃຊ້ຈັດ" error={errors.prepTime?.message}>
-              <input placeholder="ເຊັ່ນ 1 ຊົ່ວໂມງ" className="field" {...register("prepTime")} />
-            </Field>
-          </div>
-        </div>
+        <Field label="ຂະໜາດຊໍ່" error={errors.size?.message}>
+          <input placeholder="ເຊັ່ນ 30 × 45 ຊມ" className="field" {...register("size")} />
+        </Field>
 
         <div className="flex items-center gap-3 rounded-2xl border border-adm-line bg-white px-3.5 py-2.5">
           <Controller control={control} name="visible" render={({ field }) => <Switch checked={field.value} onChange={field.onChange} label="ສະແດງໃນໜ້າຮ້ານ" />} />
