@@ -28,6 +28,7 @@ browser ──► Firebase Hosting (static HTML/JS from `next build` → out/)
    - Then run [supabase/migrations/20261217_mixed_bill_delivery.sql](supabase/migrations/20261217_mixed_bill_delivery.sql) once (ready lines of a mixed bill are delivered with its order lines). Run it before deploying.
    - Then run [supabase/migrations/20261218_due_all_bills.sql](supabase/migrations/20261218_due_all_bills.sql) once (every bill can have a delivery date). Run it before deploying.
    - Then run [supabase/migrations/20261219_product_tags.sql](supabase/migrations/20261219_product_tags.sql) once (several labels per product). Run it before deploying.
+   - Then run [supabase/migrations/20261220_daily_digest.sql](supabase/migrations/20261220_daily_digest.sql) once (9:00 Telegram reminder of bills due today; it prints the DIGEST_SECRET for GitHub once). See .github/workflows/daily-orders-telegram.yml for the other secrets.
 2. **Owner account:**
    - In **Authentication → Users → Add user**, add an email and password, and tick *Auto Confirm User*.
    - Then run this in the SQL Editor:

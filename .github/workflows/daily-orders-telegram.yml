@@ -1,0 +1,76 @@
+# Every morning at 09:00 Laos time: send "bills to deliver today" to the owner's Telegram.
+# (GitHub may start scheduled jobs a few minutes late.)
+#
+# Needs these repository secrets (GitHub → Settings → Secrets and variables → Actions):
+#   SUPABASE_URL              (already set for the keep-alive job)
+#   SUPABASE_PUBLISHABLE_KEY  (already set; PUBLIC key only — never the service_role / secret key)
+#   DIGEST_SECRET             printed once by supabase/migrations/20261220_daily_digest.sql
+#   TELEGRAM_BOT_TOKEN        from @BotFather
+#   TELEGRAM_CHAT_ID          the owner's chat id with the bot
+#
+# Security: secrets are passed as environment variables (never echoed); JSON bodies are built with
+# jq, so customer names / item names cannot break the request; the Telegram message is plain text
+# (no parse_mode), so nothing in it is interpreted as markup.
+name: Daily orders → Telegram
+
+on:
+  schedule:
+    - cron: "0 2 * * *" # 02:00 UTC = 09:00 Laos (UTC+7)
+  workflow_dispatch: # "Run workflow" button for a manual test
+
+permissions: {}
+
+concurrency:
+  group: daily-orders-telegram
+  cancel-in-progress: false
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Fetch today's bills and send to Telegram
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+          DIGEST_SECRET: ${{ secrets.DIGEST_SECRET }}
+          TG_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TG_CHAT: ${{ secrets.TELEGRAM_CHAT_ID }}
+          SALE_URL: https://flower-me.firebaseapp.com/sale
+        run: |
+          set -euo pipefail
+          for v in SUPABASE_URL SUPABASE_KEY DIGEST_SECRET TG_TOKEN TG_CHAT; do
+            if [ -z "${!v}" ]; then echo "::error::Missing secret for ${v}"; exit 1; fi
+          done
+          case "${SUPABASE_URL}" in https://*) ;; *) echo "::error::SUPABASE_URL must start with https://"; exit 1 ;; esac
+
+          # 1) Open bills due today or earlier (summary only; see the SQL function).
+          bills=$(jq -n --arg s "${DIGEST_SECRET}" '{p_secret: $s}' | curl -sS --fail-with-body \
+            --retry 3 --retry-delay 15 --retry-all-errors --max-time 30 \
+            -H "apikey: ${SUPABASE_KEY}" -H "Content-Type: application/json" \
+            --data-binary @- "${SUPABASE_URL%/}/rest/v1/rpc/due_today_digest") || {
+              echo "::error::Supabase call failed (wrong DIGEST_SECRET, migration not run, or project paused)"; exit 1; }
+
+          # 2) Lao message, plain text.
+          today=$(TZ=Asia/Vientiane date +%d/%m/%Y)
+          text=$(jq -r --arg today "${today}" --arg url "${SALE_URL}" '
+            if length == 0 then
+              "🌸 \($today)\nມື້ນີ້ບໍ່ມີບິນຕ້ອງສົ່ງ ✓"
+            else
+              "🌸 \($today) · ມື້ນີ້ຕ້ອງສົ່ງ \(length) ບິນ\n\n"
+              + (map(
+                  "#\(.bill) \(.customer // "-")"
+                  + (if .overdue then " ⚠️ ກາຍກຳນົດ (\(.due_text))" else "" end)
+                  + "\n   \(.items)\n   \(.total) · "
+                  + (if .stage == "prepare" then "⏳ ຍັງຈັດກຽມ" else "📦 ພ້ອມສົ່ງ" end)
+                ) | join("\n\n"))
+              + "\n\nເປີດ: \($url)"
+            end' <<<"${bills}")
+
+          # 3) Send.
+          jq -n --arg chat "${TG_CHAT}" --arg text "${text}" '{chat_id: $chat, text: $text, disable_web_page_preview: true}' \
+            | curl -sS --fail-with-body -o /dev/null --max-time 30 --retry 3 --retry-all-errors \
+                -H "Content-Type: application/json" --data-binary @- \
+                "https://api.telegram.org/bot${TG_TOKEN}/sendMessage" || {
+              echo "::error::Telegram sendMessage failed (check TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID, and that you pressed Start in the bot)"; exit 1; }
+          echo "Sent: $(jq length <<<"${bills}") bill(s)"
