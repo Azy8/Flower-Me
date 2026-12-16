@@ -75,7 +75,8 @@ function Pos({ cart, setCart, onOrders }: { cart: Line[]; setCart: (f: (c: Line[
 
   const search = useDebounced(q.trim().toLowerCase(), 150);
   const products = useMemo(
-    () => (options.data ?? []).filter((p) => (cat === "all" || p.categoryId === cat) && (!search || p.name.toLowerCase().includes(search))),
+    // Hidden products are not for sale (the options list keeps them only for photos of past bills).
+    () => (options.data ?? []).filter((p) => p.visible && (cat === "all" || p.categoryId === cat) && (!search || p.name.toLowerCase().includes(search))),
     [options.data, cat, search],
   );
   const inCart = (id: number) => cart.find((l) => l.productId === id)?.qty ?? 0;
@@ -144,12 +145,11 @@ function Pos({ cart, setCart, onOrders }: { cart: Line[]; setCart: (f: (c: Line[
                   type="button"
                   onClick={() => add(p)}
                   aria-label={`ເພີ່ມ ${p.name} ${kip(p.price)}${n ? ` (ໃນຕະກ້າ ${n})` : ""}`}
-                  className={cx("group flex w-full cursor-pointer flex-col text-left transition-transform active:scale-[0.97]", !p.visible && "opacity-70")}
+                  className="group flex w-full cursor-pointer flex-col text-left transition-transform active:scale-[0.97]"
                 >
                   <span className="relative block aspect-square w-full bg-[#F4EEF0]">
                     <ProductImage product={p} />
                     {n > 0 && <span className="absolute top-1.5 right-1.5 grid min-w-7 place-items-center rounded-full bg-adm px-1.5 py-0.5 text-sm font-bold text-white shadow">{n}</span>}
-                    {!p.visible && <span className="absolute top-1.5 left-1.5 rounded-full bg-black/60 px-2 text-[10px] text-white">ເຊື່ອງ</span>}
                     <AvailabilityBadge value={p.availability} className="absolute bottom-1.5 left-1.5 px-2 text-[10px]" />
                   </span>
                   <span className="flex flex-col px-2 pt-1.5 pb-2">
