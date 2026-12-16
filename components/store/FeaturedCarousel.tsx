@@ -8,7 +8,7 @@ import { ProductImage } from "./ProductImage";
 import { ProductLink } from "./ProductModal";
 
 /** Time on each page before moving to the next. */
-const INTERVAL_MS = 4000;
+const INTERVAL_MS = 3000;
 /** After the visitor swipes / drags / taps a dot, wait this long before auto-play resumes. */
 const RESUME_MS = 6000;
 /** A mouse drag shorter than this still counts as a click (opens the product). */
