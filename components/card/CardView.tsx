@@ -96,7 +96,8 @@ function Envelope({ title, phase, onTap }: { title: string; phase: Phase; onTap:
       type="button"
       onClick={onTap}
       aria-label={flipped ? "ແຕະເພື່ອອ່ານຈົດໝາຍ" : "ແຕະເພື່ອເປີດຊອງຈົດໝາຍ"}
-      className={`relative flex cursor-pointer flex-col items-center outline-none transition-opacity duration-500 ${phase === "open" ? "opacity-0" : "opacity-100"}`}
+      // no-fx: no grey hover box / press shrink from the site-wide button styles; no mobile tap flash either.
+      className={`no-fx relative flex cursor-pointer flex-col items-center outline-none [-webkit-tap-highlight-color:transparent] transition-opacity duration-500 ${phase === "open" ? "opacity-0" : "opacity-100"}`}
     >
       <div className={lifted ? "" : "animate-float-soft"}>
         {/* Top space reserved for the opened flap on the back side. */}

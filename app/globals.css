@@ -347,12 +347,13 @@ html:has(dialog[open]) {
       translate 0.25s ease,
       scale 0.15s ease;
   }
-  /* Press: a quick shrink, so every tap feels answered (phones have no hover). */
-  :where(button, a, [role="tab"]):not(:disabled):active {
+  /* Press: a quick shrink, so every tap feels answered (phones have no hover).
+     .no-fx opts a control out of these generic effects (e.g. the card envelope, which animates itself). */
+  :where(button, a, [role="tab"]):not(:disabled, .no-fx):active {
     scale: 0.97;
   }
   /* Icon-only buttons (they have an aria-label and no background of their own): soft round tint. */
-  :where(button, a)[aria-label]:not([class*="bg-"]):not(:disabled):hover {
+  :where(button, a)[aria-label]:not([class*="bg-"]):not(:disabled, .no-fx):hover {
     background-color: color-mix(in oklab, currentColor 10%, transparent);
   }
   /* Filled buttons / chips that aren't .btn: slightly brighter on hover. */
