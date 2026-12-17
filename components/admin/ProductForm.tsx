@@ -7,6 +7,7 @@ import { Controller, useForm, useWatch } from "react-hook-form";
 import { BackHeader, BottomBar, Switch } from "@/components/admin/AdminShell";
 import { applyServerErrors, Field, FormError } from "@/components/admin/form";
 import { ImagePicker } from "@/components/admin/ImagePicker";
+import { NumberInput } from "@/components/admin/NumberInput";
 import { Icon } from "@/components/icons";
 import { AVAILABILITY_LABEL, cx, kip, TAG_LABEL } from "@/lib/format";
 import { useDeleteProduct, useSaveProduct } from "@/lib/query/products";
@@ -75,7 +76,7 @@ export function ProductForm({ product, categories }: { product?: AdminProduct; c
         <div className="flex gap-2.5">
           <div className="min-w-0 flex-1">
             <Field label="ລາຄາ (₭)" error={errors.price?.message}>
-              <input inputMode="numeric" placeholder="750000" className="field" aria-invalid={!!errors.price} {...register("price", { setValueAs: (v: string) => v.replace(/\D/g, "") })} />
+              <Controller control={control} name="price" render={({ field }) => <NumberInput placeholder="750,000" className="field" aria-invalid={!!errors.price} value={field.value} onChange={field.onChange} onBlur={field.onBlur} name={field.name} />} />
             </Field>
           </div>
         </div>
@@ -146,7 +147,7 @@ export function ProductForm({ product, categories }: { product?: AdminProduct; c
         />
 
         <Field label="ລາຄາຕົ້ນທຶນ (₭) · ບໍ່ບັງຄັບ" error={errors.cost?.message} hint={<CostHint price={price} cost={cost} />}>
-          <input inputMode="numeric" placeholder="ເຊັ່ນ 400000" className="field" aria-invalid={!!errors.cost} {...register("cost", { setValueAs: (v: string) => v.replace(/\D/g, "") })} />
+          <Controller control={control} name="cost" render={({ field }) => <NumberInput placeholder="ເຊັ່ນ 400,000" className="field" aria-invalid={!!errors.cost} value={field.value ?? ""} onChange={field.onChange} onBlur={field.onBlur} name={field.name} />} />
         </Field>
 
         <Field label="ລາຍລະອຽດ" error={errors.description?.message}>

@@ -6,6 +6,7 @@ import { Controller, useForm, useWatch } from "react-hook-form";
 import { ConfirmDialog } from "@/components/admin/ConfirmDialog";
 import { DateInput } from "@/components/admin/DateInput";
 import { Field, FormError, LoadError } from "@/components/admin/form";
+import { NumberInput } from "@/components/admin/NumberInput";
 import { Pager } from "@/components/admin/Pager";
 import { ReceiptPicker } from "@/components/admin/ReceiptPicker";
 import { fmtDay, presetRange, RangePicker, type Range } from "@/components/admin/RangePicker";
@@ -116,7 +117,7 @@ function PurchaseForm({ purchase, onDone }: { purchase?: Purchase; onDone: () =>
       <div className="flex gap-2.5">
         <div className="min-w-0 flex-1">
           <Field label="ຈຳນວນ" error={errors.qty?.message}>
-            <input inputMode="decimal" placeholder="ເຊັ່ນ 50" className="field" aria-invalid={!!errors.qty} {...register("qty")} />
+            <Controller control={control} name="qty" render={({ field }) => <NumberInput decimal maxDigits={7} placeholder="ເຊັ່ນ 50" className="field" aria-invalid={!!errors.qty} value={field.value} onChange={field.onChange} onBlur={field.onBlur} name={field.name} />} />
           </Field>
         </div>
         <div className="w-28 flex-none">
@@ -132,7 +133,7 @@ function PurchaseForm({ purchase, onDone }: { purchase?: Purchase; onDone: () =>
       <div className="flex gap-2.5">
         <div className="min-w-0 flex-1">
           <Field label="ລາຄາລວມທີ່ຈ່າຍ (₭)" error={errors.total?.message}>
-            <input inputMode="numeric" placeholder="ເຊັ່ນ 250000" className="field" aria-invalid={!!errors.total} {...register("total", { setValueAs: (v: string) => v.replace(/\D/g, "") })} />
+            <Controller control={control} name="total" render={({ field }) => <NumberInput placeholder="ເຊັ່ນ 250,000" className="field" aria-invalid={!!errors.total} value={field.value} onChange={field.onChange} onBlur={field.onBlur} name={field.name} />} />
           </Field>
         </div>
         <div className="min-w-0 flex-1">

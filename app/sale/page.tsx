@@ -2,11 +2,12 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { useForm } from "react-hook-form";
+import { Controller, useForm } from "react-hook-form";
 import { BackHeader } from "@/components/admin/AdminShell";
 import { ConfirmDialog } from "@/components/admin/ConfirmDialog";
 import { CountBadge } from "@/components/admin/CountBadge";
 import { DateInput } from "@/components/admin/DateInput";
+import { NumberInput } from "@/components/admin/NumberInput";
 import { Field, FormError, LoadError } from "@/components/admin/form";
 import { Pager } from "@/components/admin/Pager";
 import { fmtDay, presetRange, RangePicker, type Range } from "@/components/admin/RangePicker";
@@ -198,11 +199,10 @@ function Pos({ cart, setCart, onOrders }: { cart: Line[]; setCart: (f: (c: Line[
 
 /** Hand-typed item (custom bouquet, delivery fee…). */
 function CustomItemForm({ onAdd, onCancel }: { onAdd: (d: CustomItemOutput) => void; onCancel: () => void }) {
-  const { register, handleSubmit, formState: { errors } } = useForm({
+  const { register, control, handleSubmit, formState: { errors } } = useForm({
     resolver: zodResolver(CustomItemSchema),
     defaultValues: { item: "", unitPrice: "", unitCost: "" },
   });
-  const digits = { setValueAs: (v: string) => v.replace(/\D/g, "") };
   return (
     <form onSubmit={handleSubmit(onAdd)} noValidate className="panel border-2 border-adm">
       <h2 className="font-bold">ເພີ່ມສິນຄ້າພິເສດ</h2>
@@ -212,12 +212,12 @@ function CustomItemForm({ onAdd, onCancel }: { onAdd: (d: CustomItemOutput) => v
       <div className="flex gap-2.5">
         <div className="min-w-0 flex-1">
           <Field label="ລາຄາຂາຍ (₭)" error={errors.unitPrice?.message}>
-            <input inputMode="numeric" placeholder="500000" className="field" aria-invalid={!!errors.unitPrice} {...register("unitPrice", digits)} />
+            <Controller control={control} name="unitPrice" render={({ field }) => <NumberInput placeholder="500,000" className="field" aria-invalid={!!errors.unitPrice} value={field.value} onChange={field.onChange} onBlur={field.onBlur} name={field.name} />} />
           </Field>
         </div>
         <div className="min-w-0 flex-1">
           <Field label="ຕົ້ນທຶນ (₭)" error={errors.unitCost?.message}>
-            <input inputMode="numeric" placeholder="ບໍ່ບັງຄັບ" className="field" aria-invalid={!!errors.unitCost} {...register("unitCost", digits)} />
+            <Controller control={control} name="unitCost" render={({ field }) => <NumberInput placeholder="ບໍ່ບັງຄັບ" className="field" aria-invalid={!!errors.unitCost} value={field.value ?? ""} onChange={field.onChange} onBlur={field.onBlur} name={field.name} />} />
           </Field>
         </div>
       </div>
@@ -303,8 +303,8 @@ function CartSheet({ cart, setCart, onClose, onSaved }: { cart: Line[]; setCart:
                 <span className="text-[#6E6268]">×</span>
                 <label className="min-w-0 flex-1">
                   <span className="sr-only">ລາຄາຕໍ່ອັນ {l.item}</span>
-                  {/* Editable for a discount; digits only. */}
-                  <input inputMode="numeric" className="field min-h-11 text-right" value={String(l.unitPrice)} onChange={(e) => update(l.key, { unitPrice: Number(e.target.value.replace(/\D/g, "").slice(0, 10) || 0) })} />
+                  {/* Editable for a discount; digits only, shown as 500,000. */}
+                  <NumberInput className="field min-h-11 text-right" value={String(l.unitPrice)} onChange={(v) => update(l.key, { unitPrice: Number(v || 0) })} />
                 </label>
               </div>
               <StatusPicker line={l} onChange={(availability) => update(l.key, { availability })} />
