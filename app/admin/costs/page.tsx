@@ -229,7 +229,7 @@ function PurchaseList({ items, dim, editingId, onEdit }: { items: Purchase[]; di
     <>
       <ul className={cx("overflow-hidden rounded-2xl border border-adm-line bg-white transition-opacity", dim && "opacity-50")}>
         {items.map((p) => (
-          <li key={p.id} className={cx("row-hover flex items-start gap-2 border-b border-adm-line py-3 pr-1.5 pl-3.5 last:border-0", p.id === editingId && "bg-adm-soft")}>
+          <li key={p.id} className={cx("row-hover flex items-start gap-2 border-b border-adm-line py-3 pr-1.5 pl-3.5 last:border-0 sm:items-center", p.id === editingId && "bg-adm-soft")}>
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-1.5">
                 <span className="font-bold">{p.item}</span>
