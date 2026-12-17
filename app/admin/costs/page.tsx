@@ -253,12 +253,17 @@ function PurchaseList({ items, dim, editingId, onEdit }: { items: Purchase[]; di
                 </div>
               )}
             </div>
-            <div className="text-right whitespace-nowrap">
-              <div className="font-bold text-adm-ink">{kip(perUnit(p.total, p.qty))}</div>
-              <div className="text-[11px] text-[#6E6268]">/ {p.unit || "ອັນ"}</div>
+            {/* Phone: unit price on top, buttons underneath. Wider screens: one row, price and unit on one line. */}
+            <div className="flex flex-none flex-col items-end gap-0.5 sm:flex-row sm:items-center sm:gap-1">
+              <div className="pr-2 font-bold whitespace-nowrap text-adm-ink sm:pr-1">
+                {kip(perUnit(p.total, p.qty))}
+                <span className="text-xs font-medium text-[#6E6268]"> / {p.unit || "ອັນ"}</span>
+              </div>
+              <div className="flex">
+                <button type="button" aria-label={`ແກ້ໄຂ ${p.item}`} onClick={() => onEdit(p)} className="grid size-11 flex-none cursor-pointer place-items-center rounded-full text-adm"><Icon name="edit" size={18} /></button>
+                <button type="button" aria-label={`ລຶບ ${p.item}`} onClick={() => setDeleting(p)} className="grid size-11 flex-none cursor-pointer place-items-center rounded-full text-[#B42318]"><Icon name="trash" size={18} /></button>
+              </div>
             </div>
-            <button type="button" aria-label={`ແກ້ໄຂ ${p.item}`} onClick={() => onEdit(p)} className="-mt-2 grid size-11 flex-none cursor-pointer place-items-center rounded-full text-adm"><Icon name="edit" size={18} /></button>
-            <button type="button" aria-label={`ລຶບ ${p.item}`} onClick={() => setDeleting(p)} className="-mt-2 grid size-11 flex-none cursor-pointer place-items-center rounded-full text-[#B42318]"><Icon name="trash" size={18} /></button>
           </li>
         ))}
         {!items.length && <li className="py-10 text-center text-[#6E6268]">ບໍ່ມີການຊື້ໃນຊ່ວງນີ້</li>}
