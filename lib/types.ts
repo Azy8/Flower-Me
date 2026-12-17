@@ -134,6 +134,8 @@ export type OrderBill = {
 };
 
 /** A material purchase (history only, no stock). Unit cost = total / qty. */
+export type PurchaseKind = "FLOWER" | "WRAP" | "RIBBON" | "DECOR" | "TOOL" | "DELIVERY" | "OTHER";
+
 export type Purchase = {
   id: number;
   boughtOn: string; // YYYY-MM-DD
@@ -142,6 +144,7 @@ export type Purchase = {
   unit: string | null;
   total: number;
   note: string | null;
+  kind: PurchaseKind | null;
   /** photo file names in the private receipts bucket (max 3) */
   images: string[];
   /** signed URL per file name (valid ~1 h; filled when the list is loaded) */

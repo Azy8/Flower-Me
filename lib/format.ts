@@ -1,9 +1,19 @@
-import type { Availability, ProductTag } from "./types";
+import type { Availability, ProductTag, PurchaseKind } from "./types";
 
 /** 750000 -> "750.000 ₭" (Lao convention: dot thousands separator) */
 export const kip = (n: number) => `${n.toLocaleString("de-DE")} ₭`;
 
 export const TAG_LABEL: Record<ProductTag, string> = { BESTSELLER: "ຂາຍດີ", NEW: "ໃໝ່", RECOMMENDED: "ແນະນຳ", PROMOTION: "ໂປຣໂມຊັນ" };
+
+export const PURCHASE_KIND_LABEL: Record<PurchaseKind, string> = {
+  FLOWER: "ດອກໄມ້",
+  WRAP: "ເຈ້ຍຫໍ່ / ຖົງ",
+  RIBBON: "ໂບ / ລິບບິ້ນ",
+  DECOR: "ຂອງຕົກແຕ່ງ",
+  TOOL: "ອຸປະກອນ",
+  DELIVERY: "ຄ່າສົ່ງ",
+  OTHER: "ອື່ນໆ",
+};
 
 export const AVAILABILITY_LABEL: Record<Availability, string> = { ORDER: "ອໍເດີ", READY: "ພ້ອມສົ່ງ" };
 

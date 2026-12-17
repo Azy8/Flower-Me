@@ -127,6 +127,7 @@ export const PurchaseSchema = z.object({
   total: kipAmount,
   boughtOn: isoDate,
   note: text(300),
+  kind: z.enum(["FLOWER", "WRAP", "RIBBON", "DECOR", "TOOL", "DELIVERY", "OTHER"]).nullable(),
   // photo file names in the private receipts bucket (uploaded before saving)
   images: z.array(z.string().regex(/^[0-9a-f-]{36}\.(webp|jpg)$/)).max(3, "ສູງສຸດ 3 ຮູບ"),
 });
@@ -140,6 +141,7 @@ export const purchaseDefaults = (p?: Purchase): PurchaseInput => ({
   total: p ? String(p.total) : "",
   boughtOn: p?.boughtOn ?? todayIso(),
   note: blank(p?.note),
+  kind: p?.kind ?? null,
   images: p?.images ?? [],
 });
 

@@ -236,7 +236,7 @@ export function useCancelOrder() {
 
 /* ---------------- Purchases ---------------- */
 
-const PURCHASE_COLUMNS = "id,boughtOn:bought_on,item,qty,unit,total,note,images";
+const PURCHASE_COLUMNS = "id,boughtOn:bought_on,item,qty,unit,total,note,kind,images";
 
 export const usePurchases = (f: RangeFilters) =>
   useQuery({
@@ -246,6 +246,7 @@ export const usePurchases = (f: RangeFilters) =>
         () => {
           let q = db().from("purchases").select(PURCHASE_COLUMNS, { count: "exact" }).gte("bought_on", f.from).lte("bought_on", f.to);
           if (f.q) q = q.ilike("item", likePattern(f.q));
+          if (f.kind) q = f.kind === "none" ? q.is("kind", null) : q.eq("kind", f.kind);
           return q.order("bought_on", { ascending: false }).order("id", { ascending: false });
         },
         // numeric comes back as a number from PostgREST; Number() also covers a string just in case.
@@ -267,6 +268,7 @@ export const usePurchaseTotal = (f: Omit<RangeFilters, "page">) =>
     queryFn: async () => {
       let q = db().from("purchases").select("total").gte("bought_on", f.from).lte("bought_on", f.to);
       if (f.q) q = q.ilike("item", likePattern(f.q));
+      if (f.kind) q = f.kind === "none" ? q.is("kind", null) : q.eq("kind", f.kind);
       const rows = unwrap(await q.limit(5000)) as { total: number }[];
       return rows.reduce((s, r) => s + r.total, 0);
     },
@@ -280,6 +282,7 @@ const toPurchaseRow = (d: PurchaseOutput) => ({
   unit: d.unit || null,
   total: d.total,
   note: d.note || null,
+  kind: d.kind,
   images: d.images,
 });
 

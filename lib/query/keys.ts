@@ -19,7 +19,7 @@ export const except = (skip?: readonly unknown[]) =>
 
 export type ProductFilters = { page: number; pageSize?: number; q?: string; categoryId?: number; tag?: string; visible?: boolean };
 /** Date range (YYYY-MM-DD, inclusive) + optional name search, for the sales and purchases logs. */
-export type RangeFilters = { page: number; from: string; to: string; q?: string };
+export type RangeFilters = { page: number; from: string; to: string; q?: string; /** purchases only: type filter */ kind?: string };
 export type CardFilters ={ page: number; status: "all" | "on" | "off"; from?: string; to?: string };
 
 export const qk = {

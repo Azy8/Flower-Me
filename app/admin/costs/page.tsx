@@ -12,10 +12,10 @@ import { ReceiptPicker } from "@/components/admin/ReceiptPicker";
 import { fmtDay, presetRange, RangePicker, type Range } from "@/components/admin/RangePicker";
 import { Icon } from "@/components/icons";
 import { Loading } from "@/components/Loading";
-import { cx, kip } from "@/lib/format";
+import { cx, kip, PURCHASE_KIND_LABEL } from "@/lib/format";
 import { perUnit, usePurchaseMutations, usePurchases, usePurchaseTotal } from "@/lib/query/sales";
 import { purchaseDefaults, PurchaseSchema, todayIso, type PurchaseOutput } from "@/lib/schemas";
-import type { Purchase } from "@/lib/types";
+import type { Purchase, PurchaseKind } from "@/lib/types";
 import { useDebounced } from "@/lib/use-debounced";
 
 /**
@@ -27,10 +27,11 @@ export default function CostsPage() {
   const [range, setRange] = useState<Range>(() => presetRange("month"));
   const [q, setQ] = useState("");
   const [page, setPage] = useState(1);
+  const [kind, setKind] = useState<PurchaseKind | "none" | "all">("all");
   const [editing, setEditing] = useState<Purchase | null>(null);
   const search = useDebounced(q.trim()) || undefined;
 
-  const filters = { from: range.from, to: range.to, q: search };
+  const filters = { from: range.from, to: range.to, q: search, kind: kind === "all" ? undefined : kind };
   const purchases = usePurchases({ ...filters, page });
   const total = usePurchaseTotal(filters);
 
@@ -59,8 +60,23 @@ export default function CostsPage() {
           />
         </label>
 
+        {/* Type filter: the total below follows it. */}
+        <div role="group" aria-label="ປະເພດ" className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-0.5">
+          {([["all", "ທັງໝົດ"], ...Object.entries(PURCHASE_KIND_LABEL), ["none", "ບໍ່ລະບຸ"]] as [typeof kind, string][]).map(([k, label]) => (
+            <button
+              key={k}
+              type="button"
+              aria-pressed={kind === k}
+              onClick={() => (setKind(k), setPage(1))}
+              className={cx("min-h-10 flex-none cursor-pointer rounded-full border-2 px-3.5 text-sm font-semibold whitespace-nowrap", kind === k ? "border-adm bg-adm text-white" : "border-adm-line bg-white text-[#2B2226]")}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
         <div className="flex items-baseline justify-between rounded-2xl border border-adm bg-adm px-3.5 py-3 text-white">
-          <span className="text-sm text-white/85">ລວມຈ່າຍ{search ? ` “${search}”` : ""}</span>
+          <span className="text-sm text-white/85">ລວມຈ່າຍ{kind !== "all" ? ` · ${kind === "none" ? "ບໍ່ລະບຸ" : PURCHASE_KIND_LABEL[kind]}` : ""}{search ? ` “${search}”` : ""}</span>
           <span className="text-xl font-bold">{total.data === undefined ? "…" : kip(total.data)}</span>
         </div>
 
@@ -113,6 +129,30 @@ function PurchaseForm({ purchase, onDone }: { purchase?: Purchase; onDone: () =>
       <Field label="ຊື່ອຸປະກອນ" error={errors.item?.message}>
         <input placeholder="ເຊັ່ນ ດອກກຸຫຼາບແດງ, ເຈ້ຍຫໍ່, ໂບ" className="field" aria-invalid={!!errors.item} {...register("item")} />
       </Field>
+
+      <Controller
+        control={control}
+        name="kind"
+        render={({ field }) => (
+          <fieldset className="flex flex-col gap-1.5">
+            <legend className="label mb-1.5">ປະເພດ · ບໍ່ບັງຄັບ</legend>
+            <div className="flex flex-wrap gap-2">
+              {(Object.entries(PURCHASE_KIND_LABEL) as [PurchaseKind, string][]).map(([k, label]) => (
+                <button
+                  key={k}
+                  type="button"
+                  aria-pressed={field.value === k}
+                  // tap again to clear
+                  onClick={() => field.onChange(field.value === k ? null : k)}
+                  className={cx("min-h-10 cursor-pointer rounded-full border-2 px-3.5 text-sm font-semibold", field.value === k ? "border-adm bg-adm text-white" : "border-adm-line bg-white text-[#2B2226]")}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </fieldset>
+        )}
+      />
 
       <div className="flex gap-2.5">
         <div className="min-w-0 flex-1">
@@ -191,7 +231,10 @@ function PurchaseList({ items, dim, editingId, onEdit }: { items: Purchase[]; di
         {items.map((p) => (
           <li key={p.id} className={cx("row-hover flex items-start gap-2 border-b border-adm-line py-3 pr-1.5 pl-3.5 last:border-0", p.id === editingId && "bg-adm-soft")}>
             <div className="min-w-0 flex-1">
-              <div className="font-bold">{p.item}</div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="font-bold">{p.item}</span>
+                {p.kind && <span className="rounded-full bg-adm-soft px-2 py-0.5 text-[11px] font-semibold text-adm-ink">{PURCHASE_KIND_LABEL[p.kind]}</span>}
+              </div>
               <div className="text-xs text-[#6E6268]">
                 {fmtDay(p.boughtOn)} · {p.qty.toLocaleString("de-DE")} {p.unit ?? ""} · ຈ່າຍ {kip(p.total)}
               </div>
