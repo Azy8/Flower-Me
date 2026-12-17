@@ -7,6 +7,7 @@ import { ConfirmDialog } from "@/components/admin/ConfirmDialog";
 import { DateInput } from "@/components/admin/DateInput";
 import { Field, FormError, LoadError } from "@/components/admin/form";
 import { Pager } from "@/components/admin/Pager";
+import { ReceiptPicker } from "@/components/admin/ReceiptPicker";
 import { fmtDay, presetRange, RangePicker, type Range } from "@/components/admin/RangePicker";
 import { Icon } from "@/components/icons";
 import { Loading } from "@/components/Loading";
@@ -86,10 +87,12 @@ function PurchaseForm({ purchase, onDone }: { purchase?: Purchase; onDone: () =>
     defaultValues: purchaseDefaults(purchase),
   });
   const [qty, total, unit] = useWatch({ control, name: ["qty", "total", "unit"] });
+  // Preview links for the photos (signed, private): from the loaded purchase + every new upload.
+  const [urls, setUrls] = useState<Record<string, string>>(purchase?.imageUrls ?? {});
 
   const onSubmit = async (data: PurchaseOutput) => {
     try {
-      await save.mutateAsync({ id: purchase?.id, data });
+      await save.mutateAsync({ id: purchase?.id, data, before: purchase?.images });
       if (purchase) onDone();
       else reset({ ...purchaseDefaults(), boughtOn: getValues("boughtOn") }); // keep the date for the next line of the same receipt
     } catch {
@@ -143,6 +146,21 @@ function PurchaseForm({ purchase, onDone }: { purchase?: Purchase; onDone: () =>
         <input placeholder="ເຊັ່ນ ຊື້ຈາກຕະຫຼາດເຊົ້າ" className="field" {...register("note")} />
       </Field>
 
+      <Controller
+        control={control}
+        name="images"
+        render={({ field }) => (
+          <ReceiptPicker
+            names={field.value}
+            urls={urls}
+            onChange={(names, added) => {
+              if (added) setUrls((u) => ({ ...u, ...added }));
+              field.onChange(names);
+            }}
+          />
+        )}
+      />
+
       <div className="flex items-baseline justify-between rounded-xl bg-adm-soft px-3.5 py-2.5">
         <span className="font-semibold">ຕົກ</span>
         <span className="text-xl font-bold text-adm-ink">{each == null ? "–" : `${kip(each)} / ${unit.trim() || "ອັນ"}`}</span>
@@ -177,6 +195,19 @@ function PurchaseList({ items, dim, editingId, onEdit }: { items: Purchase[]; di
                 {fmtDay(p.boughtOn)} · {p.qty.toLocaleString("de-DE")} {p.unit ?? ""} · ຈ່າຍ {kip(p.total)}
               </div>
               {p.note && <div className="mt-0.5 text-xs text-[#6E6268] italic">{p.note}</div>}
+              {p.images.length > 0 && (
+                <div className="mt-1.5 flex gap-1.5">
+                  {p.images.map((n, i) =>
+                    p.imageUrls[n] ? (
+                      // Opens the full photo in a new tab (signed link, valid about an hour).
+                      <a key={n} href={p.imageUrls[n]} target="_blank" rel="noopener noreferrer" aria-label={`ເປີດຮູບທີ ${i + 1} ຂອງ ${p.item}`} className="lift block size-12 overflow-hidden rounded-lg border border-adm-line bg-[#F4EEF0]">
+                        {/* eslint-disable-next-line @next/next/no-img-element -- signed private URL */}
+                        <img src={p.imageUrls[n]} alt="" loading="lazy" className="size-full object-cover" />
+                      </a>
+                    ) : null,
+                  )}
+                </div>
+              )}
             </div>
             <div className="text-right whitespace-nowrap">
               <div className="font-bold text-adm-ink">{kip(perUnit(p.total, p.qty))}</div>
@@ -197,7 +228,7 @@ function PurchaseList({ items, dim, editingId, onEdit }: { items: Purchase[]; di
           tone="danger"
           busy={remove.isPending}
           onClose={() => setDeleting(null)}
-          onConfirm={() => remove.mutate(deleting.id, { onSettled: () => setDeleting(null) })}
+          onConfirm={() => remove.mutate(deleting, { onSettled: () => setDeleting(null) })}
         >
           {deleting.item} · {kip(deleting.total)} ({fmtDay(deleting.boughtOn)})
         </ConfirmDialog>

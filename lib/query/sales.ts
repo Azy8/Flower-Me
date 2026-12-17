@@ -3,7 +3,8 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, unwrap } from "@/lib/api";
 import type { CheckoutOutput, PurchaseOutput } from "@/lib/schemas";
-import { db, fileUrl } from "@/lib/supabase";
+import { db, fileUrl, RECEIPTS } from "@/lib/supabase";
+import { removeFiles, signedUrls } from "@/lib/upload";
 import { invalidateStorefront } from "@/lib/store";
 import type { Availability, OrderBill, Purchase, Sale, SalesSummary } from "@/lib/types";
 import { qk, type RangeFilters } from "./keys";
@@ -235,22 +236,27 @@ export function useCancelOrder() {
 
 /* ---------------- Purchases ---------------- */
 
-const PURCHASE_COLUMNS = "id,boughtOn:bought_on,item,qty,unit,total,note";
+const PURCHASE_COLUMNS = "id,boughtOn:bought_on,item,qty,unit,total,note,images";
 
 export const usePurchases = (f: RangeFilters) =>
   useQuery({
     queryKey: qk.purchases.list(f),
-    queryFn: () =>
-      paged(
+    queryFn: async () => {
+      const page = await paged(
         () => {
           let q = db().from("purchases").select(PURCHASE_COLUMNS, { count: "exact" }).gte("bought_on", f.from).lte("bought_on", f.to);
           if (f.q) q = q.ilike("item", likePattern(f.q));
           return q.order("bought_on", { ascending: false }).order("id", { ascending: false });
         },
         // numeric comes back as a number from PostgREST; Number() also covers a string just in case.
-        (r) => ({ ...(r as unknown as Purchase), qty: Number((r as { qty: unknown }).qty) }),
+        (r) => ({ ...(r as unknown as Purchase), qty: Number((r as { qty: unknown }).qty), imageUrls: {} }),
         f.page,
-      ),
+      );
+      // Photos are private: one request signs every photo on this page (links valid ~1 h).
+      const urls = await signedUrls(page.items.flatMap((p) => p.images));
+      return { ...page, items: page.items.map((p) => ({ ...p, imageUrls: urls })) };
+    },
+    staleTime: 10 * 60_000, // well inside the signed links' lifetime
     placeholderData: keepPreviousData,
   });
 
@@ -274,6 +280,7 @@ const toPurchaseRow = (d: PurchaseOutput) => ({
   unit: d.unit || null,
   total: d.total,
   note: d.note || null,
+  images: d.images,
 });
 
 export function usePurchaseMutations() {
@@ -283,16 +290,21 @@ export function usePurchaseMutations() {
   return {
     save: useMutation({
       meta: { success: (v) => ((v as { id?: number }).id ? "ແກ້ໄຂລາຍການຊື້ແລ້ວ" : "ບັນທຶກລາຍການຊື້ແລ້ວ") },
-      mutationFn: async ({ id, data }: { id?: number; data: PurchaseOutput }) => {
+      // `before` = photos the purchase had: the ones removed in the form are deleted from storage after saving.
+      mutationFn: async ({ id, data, before = [] }: { id?: number; data: PurchaseOutput; before?: string[] }) => {
         const table = db().from("purchases");
         if (id) one(unwrap(await table.update(toPurchaseRow(data)).eq("id", id).select("id")));
         else unwrap(await table.insert(toPurchaseRow(data)));
+        await removeFiles(before.filter((n) => !data.images.includes(n)), RECEIPTS);
       },
       onSuccess: invalidate,
     }),
     remove: useMutation({
       meta: { success: "ລຶບລາຍການຊື້ແລ້ວ" },
-      mutationFn: async (id: number) => one(unwrap(await db().from("purchases").delete().eq("id", id).select("id"))),
+      mutationFn: async (p: Pick<Purchase, "id" | "images">) => {
+        one(unwrap(await db().from("purchases").delete().eq("id", p.id).select("id")));
+        await removeFiles(p.images, RECEIPTS); // best effort: an orphan photo is only wasted space
+      },
       onSuccess: invalidate,
     }),
   };

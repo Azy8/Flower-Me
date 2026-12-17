@@ -142,6 +142,10 @@ export type Purchase = {
   unit: string | null;
   total: number;
   note: string | null;
+  /** photo file names in the private receipts bucket (max 3) */
+  images: string[];
+  /** signed URL per file name (valid ~1 h; filled when the list is loaded) */
+  imageUrls: Record<string, string>;
 };
 
 /** sales_summary() for a date range. */

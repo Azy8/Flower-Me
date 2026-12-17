@@ -1,5 +1,5 @@
 import { ApiError, toApiError } from "./api";
-import { BUCKET, db, fileUrl } from "./supabase";
+import { BUCKET, db, fileUrl, RECEIPTS } from "./supabase";
 
 /**
  * Uploads to the public Supabase Storage bucket. File names are always random (<uuid>.<ext>),
@@ -14,15 +14,15 @@ const IMAGE_MAX = 10 * 1024 * 1024;
 const AUDIO_MAX = 15 * 1024 * 1024;
 const MAX_SIDE = 1600;
 
-async function put(name: string, body: Blob, contentType: string) {
-  const { error } = await db().storage.from(BUCKET).upload(name, body, { contentType, cacheControl: "31536000", upsert: false });
+async function put(name: string, body: Blob, contentType: string, bucket = BUCKET) {
+  const { error } = await db().storage.from(bucket).upload(name, body, { contentType, cacheControl: "31536000", upsert: false });
   if (error) throw toApiError(error);
   return name;
 }
 
 /** Best-effort delete (orphans are harmless, just wasted space). */
-export async function removeFiles(names: string[]) {
-  if (names.length) await db().storage.from(BUCKET).remove(names).catch(() => {});
+export async function removeFiles(names: string[], bucket = BUCKET) {
+  if (names.length) await db().storage.from(bucket).remove(names).catch(() => {});
 }
 
 /**
@@ -63,6 +63,28 @@ export async function uploadImages(files: File[]) {
     }),
   );
   return names.map(fileUrl);
+}
+
+/**
+ * Purchase photos → the PRIVATE receipts bucket (same re-encoding: resized, EXIF/GPS removed).
+ * Returns the stored file names; show them with signedUrls().
+ */
+export async function uploadReceipts(files: File[]) {
+  if (!files.length) throw new ApiError(400, "NO_IMAGES");
+  return Promise.all(
+    files.map(async (f) => {
+      const { blob, ext } = await reencode(f);
+      return put(`${crypto.randomUUID()}.${ext}`, blob, ext === "webp" ? "image/webp" : "image/jpeg", RECEIPTS);
+    }),
+  );
+}
+
+/** Short-lived (1 h) links to private receipt photos: name → URL. Missing files are left out. */
+export async function signedUrls(names: string[]): Promise<Record<string, string>> {
+  if (!names.length) return {};
+  const { data, error } = await db().storage.from(RECEIPTS).createSignedUrls(names, 3600);
+  if (error) throw toApiError(error);
+  return Object.fromEntries((data ?? []).flatMap((d) => (d.path && d.signedUrl ? [[d.path, d.signedUrl]] : [])));
 }
 
 /** Real audio format from the file's first bytes (the extension / MIME type are not trusted). */

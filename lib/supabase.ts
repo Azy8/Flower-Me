@@ -11,6 +11,8 @@ const URL = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
 const KEY = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? "";
 
 export const BUCKET = "media";
+/** PRIVATE bucket for purchase photos (owner-only; shown through signed URLs). */
+export const RECEIPTS = "receipts";
 
 /** "Remember me": the session lives in localStorage (stays after closing the browser) or sessionStorage (tab only). */
 const REMEMBER = "fm_remember";
