@@ -27,10 +27,9 @@ export function usePaged<T>(items: T[], resetKey = "", size = PAGE_SIZE) {
 /** Renders nothing when everything fits on one page. */
 export function Pager({ page, pages, setPage: set }: { page: number; pages: number; setPage: (p: number) => void }) {
   if (pages <= 1) return null;
-  const setPage = (p: number) => {
-    set(p);
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  };
+  // The screen stays where it is: only the list content changes (lists keep the previous page
+  // on screen while the next one loads, so nothing jumps).
+  const setPage = set;
   const round = "lift grid size-11 cursor-pointer place-items-center rounded-full border-2 font-semibold disabled:cursor-not-allowed disabled:opacity-40";
   return (
     <nav aria-label="ເລືອກໜ້າ" className="flex items-center justify-center gap-1.5 py-2">
