@@ -260,7 +260,7 @@
    bouquet, steps back on "ຮັບ"; the big bouquet then grows up from where the bear held it. */
 @keyframes bear-run-in { from { transform: translateX(-120vw); } to { transform: translateX(0); } }
 .animate-bear-run-in { animation: bear-run-in 2.6s cubic-bezier(0.25, 0.6, 0.35, 1) both; }
-@keyframes bear-bob { 0%, 100% { transform: translateY(0) rotate(-3deg); } 50% { transform: translateY(-5%) rotate(3deg); } }
+@keyframes bear-bob { 0%, 100% { transform: translateY(0) rotate(-1.5deg); } 50% { transform: translateY(-3%) rotate(1.5deg); } }
 .animate-bear-bob { animation: bear-bob 0.34s ease-in-out infinite; transform-origin: 50% 100%; }
 @keyframes bear-leg { from { transform: rotate(-26deg); } to { transform: rotate(26deg); } }
 .animate-bear-leg { animation: bear-leg 0.34s ease-in-out infinite alternate; transform-box: fill-box; transform-origin: 50% 0; }
