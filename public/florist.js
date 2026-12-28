@@ -78,13 +78,17 @@
   };
 
 
-  const RIM = a => .46 + 1.78 * ss(.10, 1.7, abs(a));
-  const RAD = y => y < 0 ? .19 + .27 * ss(0, .8, -y) + .04 * -y : .19 + .475 * y ** .95;
+  // Wrapping shape. RND (recipe.round, 0..1): 0 = tall pointed cone (paper rises to points at the back),
+  // 1 = round bouquet (wide bowl that stops widening, low even paper edge, flowers form a dome).
+  let RND = 0;
+  const RIM = a => mix(.46 + 1.78 * ss(.10, 1.7, abs(a)), .62 + .55 * ss(.10, 1.7, abs(a)), RND);
+  const RAD = y => y < 0 ? .19 + .27 * ss(0, .8, -y) + .04 * -y : mix(.19 + .475 * y ** .95, .19 + .6 * (1 - exp(-2.4 * y)), RND);
   const frame = A => { const X = norm(cross([0, .1, 1], A)); return [X, cross(X, A)]; };
 
   // ---------- สูตรช่อ -> ชิ้นส่วน ----------
   function build(rec) {
     pieces = []; dots = [];
+    RND = c01(+rec.round || 0);
     const r = rngOf(rec.seed || 23), S = (a, b) => a + (b - a) * r(), tone = (a, b, k) => mx3(a, b, c01(k));
     const W1 = [1, 1, 1], C = { leaf: tone(rgb(rec.leaf), [0, 0, 0], .45), stem: tone(rgb(rec.leaf), [.6, .75, .2], .30), pale: rgb('#fbe6c6'), white: rgb('#fff6f1'), gold: rgb('#e8b04e'), sage: tone(rgb(rec.leaf), [.75, .85, .75], .5) };
     const paperC = rgb(rec.paper), paper2 = rgb(rec.paper2), rib = rgb(rec.ribbon); C.rose = tone(rib, [0, 0, 0], .12); C.blush = tone(rib, W1, .26);
@@ -164,13 +168,15 @@
     };
 
     // ตำแหน่งในรูป -> ตำแหน่งในช่อ แล้วดันดอกที่ซ้อนกันออกจากกัน
-    const fl = rec.flowers.map((f, i) => { const y = 2.62 - 3.45 * f.y; return { ...f, id: 'f' + i, x: (f.x - .5) * 2.2, y: min(2.42, max(.86, y)), R: min(.46, max(.19, f.size * 1.16)) }; });
+    // round bouquets: flowers sit lower and closer together, as a dome just above the paper edge
+    const low = y => mix(y, 1.02 + (y - .86) * .55, RND), TOP = mix(2.45, 1.95, RND), MID = mix(1.62, 1.38, RND);
+    const fl = rec.flowers.map((f, i) => { const y = low(min(2.42, max(.86, 2.62 - 3.45 * f.y))); return { ...f, id: 'f' + i, x: (f.x - .5) * 2.2, y, R: min(.46, max(.19, f.size * 1.16)) }; });
     const room = fl.reduce((a, f) => a + PI * f.R * f.R, 0), k = min(1.35, max(.72, sqrt(2.9 / room))); for (const f of fl) f.R = min(.46, max(.17, f.R * k));
     // กันล้น: ทั้งดอก (รวมขอบกลีบ) ต้องอยู่ในแนวปากกระดาษที่ความสูงนั้น
     const inside = f => { const g = { pompom: 1.06, hydrangea: 1.14, daisy: 1.08, lily: 1.14, peony: 1.05 }[f.type] || 1, low = f.y - f.R * .55; return max(0, RAD(max(.1, low)) - f.R * g * (.88 + .17 * c01((1.45 - f.y) / .5))); };
     for (let t = 0; t < 160; t++) {
       for (const a of fl) for (const b of fl) if (a !== b) { const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || .01, want = (a.R + b.R) * .80; if (d < want) { const p = (want - d) * .22 / d; a.x -= dx * p; a.y -= dy * p; b.x += dx * p; b.y += dy * p; } }
-      for (const f of fl) { f.y = min(2.45, max(.62 + f.R * .6, f.y)); const lim = inside(f); f.x = min(lim, max(-lim, f.x)); f.y += (1.62 - f.y) * .003; }
+      for (const f of fl) { f.y = min(TOP, max(.62 + f.R * .6, f.y)); const lim = inside(f); f.x = min(lim, max(-lim, f.x)); f.y += (MID - f.y) * .003; }
     }
     const heads = [];
     // ชดเชยเงา: เร่งความสดและความสว่างของกลีบเล็กน้อย
@@ -183,10 +189,10 @@
     }
     // ใบไม้รอบช่อ
     const spots = [[-.52, 1.6, .1, -.8, .8], [.52, 1.6, .1, .8, .8], [-.2, 2.1, 0, -.4, 1], [.2, 2.1, 0, .4, 1], [-.36, 1.2, .4, -.5, .9], [.36, 1.2, .4, .5, .9], [0, 2.2, -.05, .05, 1], [-.45, 1.9, 0, -.75, .8], [.45, 1.9, 0, .75, .8]];
-    spots.forEach((s, i) => leafAt('g' + (s[0] < -.1 ? 0 : s[0] > .1 ? 1 : 2), [s[0], s[1], s[2]], [s[3] + S(-.12, .12), s[4], .22], (i === 4 || i === 5 ? .34 : 1) * S(.62, .80), (i === 4 || i === 5 ? .75 : 1) * S(.11, .15), [0, .35, 1], C.leaf, C.stem));
+    spots.forEach((s, i) => leafAt('g' + (s[0] < -.1 ? 0 : s[0] > .1 ? 1 : 2), [s[0], low(s[1]), s[2]], [s[3] + S(-.12, .12), s[4], .22], (i === 4 || i === 5 ? .34 : 1) * S(.62, .80), (i === 4 || i === 5 ? .75 : 1) * S(.11, .15), [0, .35, 1], C.leaf, C.stem));
 for (const q of [-1, 1]) if (!heads.some(h => Math.hypot(h.c[0] - q * .3, h.c[1] - .76) < h.R * 1.05)) leafAt('n0', [q * .13, .80, .68], [q * .58, -.13, .75], .44, .12, [0, 1, .5], C.leaf, C.stem);
     const has = t => rec.fillers.some(f => f.type === t);
-    if (has('eucalyptus') || rec.fillers.length < 2) { euca('g3', [0, .1, 0], [-.92, 2.36, .05], [-.12, .1, 0], 10, .24); euca('g4', [0, .1, 0], [.94, 2.32, .05], [.14, .1, 0], 10, .24); }
+    if (has('eucalyptus') || rec.fillers.length < 2) { euca('g3', [0, .1, 0], [-.92, mix(2.36, 2.0, RND), .05], [-.12, .1, 0], 10, .24); euca('g4', [0, .1, 0], [.94, mix(2.32, 1.96, RND), .05], [.14, .1, 0], 10, .24); }
     // ดอกแซม: วางในช่องว่างใกล้ตำแหน่งในรูป
     const late = new Set(), early = new Set(['g0', 'g1', 'g2', 'g3', 'g4']);
     rec.fillers.forEach((f, i) => {
@@ -212,9 +218,9 @@ for (const q of [-1, 1]) if (!heads.some(h => Math.hypot(h.c[0] - q * .3, h.c[1]
     [[-.42, PI + .3, 0], [PI - .1, TAU + .3, 1], [.72, TAU - .72, 2]].forEach(([a0, a1, n]) => {
       const rr = rngOf(5 + n), base = n === 2 ? paper2 : paperC, dark = tone(base, [0, 0, 0], .5), lite = tone(base, W1, .5);
       add(n === 2 ? 'back' : 'paper', PU, PV, (u, v) => {
-        const a = mix(a0, a1, (u + 1) / 2), near = a > PI ? a - TAU : a, y0 = n === 2 ? .35 : -.86 - .02 * cos(a * 7), y = mix(y0, RIM(near) + (n === 2 ? .20 + .05 * sin(a * 3 + 1) : 0) + .035 * sin(a * 5 + n), v);
+        const a = mix(a0, a1, (u + 1) / 2), near = a > PI ? a - TAU : a, y0 = n === 2 ? .35 : -.86 - .02 * cos(a * 7), y = mix(y0, RIM(near) + (n === 2 ? (.20 + .05 * sin(a * 3 + 1)) * (1 - .5 * RND) : 0) + .035 * sin(a * 5 + n), v);
         const ruck = (.030 * exp(-abs(y) * 2.6) + .017 * ss(-.1, -.8, y)) * sin(a * 13 + n * 2 + y * 1.4) + .010 * sin(a * 6 + y * 5);
-        const R = RAD(y) * (1 - .05 * exp(-y * y * 18)) + ruck + (n === 2 ? .05 + .06 * v : n ? .022 : 0) + .05 * ss(.82, 1, v) * ss(.3, 1.4, abs(near));
+        const R = RAD(y) * (1 - .05 * exp(-y * y * 18)) + ruck + (n === 2 ? .05 + .06 * v : n ? .022 : 0) + .05 * (1 - .6 * RND) * ss(.82, 1, v) * ss(.3, 1.4, abs(near));
         return [sin(a) * R, y, cos(a) * R];
       }, (u, v) => { const d = .14 * (rr() - .5) + .05 * sin(u * 40 + v * 20) * rr(), e = v > .97 ? .25 : 0; return tone(base, d + e > 0 ? lite : dark, min(.5, abs(d) * .6 + e)); }, .16);
     });

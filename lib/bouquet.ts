@@ -38,6 +38,8 @@ export type RecipeFlower = { type: FlowerType; x: number; y: number; size: numbe
 export type RecipeFiller = { type: FillerType; x: number; y: number; color: string };
 export type Recipe = {
   seed: number;
+  /** wrapping shape: 0 = tall pointed cone, 0.5 = in between, 1 = round bowl with a dome of flowers */
+  round: number;
   paper: string;
   paper2: string;
   ribbon: string;
@@ -72,6 +74,7 @@ export function tidyRecipe(v: unknown): Recipe {
   const o = obj(v);
   return {
     seed: Math.floor(num(o.seed, 1, 99999, 1 + Math.floor(Math.random() * 9999))),
+    round: num(o.round, 0, 1, 0),
     paper: hex(o.paper, "#e6d2b8"),
     paper2: hex(o.paper2, "#d9a9b4"),
     ribbon: hex(o.ribbon, "#e88aa2"),
@@ -221,6 +224,20 @@ export function guessRecipe(c: HTMLCanvasElement): Recipe | null {
     return { h: h * 60, s: d / mx };
   };
   const greens = on.map(at).filter(green);
+  // Shape: a round bouquet's outline narrows towards the top (a dome) and is widest lower down;
+  // a cone stays wide up to its pointed paper edges. Snapped to the 3 choices offered in the admin.
+  const rowW: number[] = Array(bh).fill(0);
+  {
+    const lo = Array(bh).fill(w), hi = Array(bh).fill(-1);
+    for (const i of on) { const r = ((i / w) | 0) - y0, x = i % w; lo[r] = Math.min(lo[r], x); hi[r] = Math.max(hi[r], x); }
+    for (let r = 0; r < bh; r++) rowW[r] = hi[r] >= lo[r] ? hi[r] - lo[r] + 1 : 0;
+  }
+  const top = rowW.slice(0, Math.max(1, Math.round(bh * 0.6)));
+  const wMax = Math.max(1, ...top), atMax = top.indexOf(wMax) / bh;
+  const band = rowW.slice(Math.round(bh * 0.05), Math.max(Math.round(bh * 0.05) + 1, Math.round(bh * 0.15)));
+  const wTop = band.reduce((a, b) => a + b, 0) / band.length / wMax;
+  const roundness = clamp((0.8 - wTop) / 0.4, 0, 1) * 0.7 + clamp((atMax - 0.2) / 0.25, 0, 1) * 0.3;
+  const round = roundness > 0.66 ? 1 : roundness > 0.33 ? 0.5 : 0;
   const fillers: { type: FillerType; x: number; y: number; color: string }[] = [
     { type: "eucalyptus", x: 0.2, y: 0.1, color: "#7fa08a" },
     { type: "greenery", x: 0.3, y: 0.2, color: "#7fa03a" },
@@ -239,6 +256,7 @@ export function guessRecipe(c: HTMLCanvasElement): Recipe | null {
     paper: H(zone(0.6, 0.68, 0.14)),
     paper2: H(zone(0.45, 0.6, 0.5)),
     ribbon: H(zone(0.69, 0.8, 0.3)),
+    round,
     leaf: greens.length > 30 ? H(med(greens)) : "#4c8a3f",
     fillers,
     flowers: main.length ? main : flowers,
@@ -253,7 +271,7 @@ type Arranged = { layers: Layer[]; order: string[]; early: string[]; late: strin
 /** Model the bouquet in a worker (keeps the page responsive). progress: 0..1 */
 export function buildBouquet(rec: Recipe, progress: (p: number) => void, signal?: AbortSignal): Promise<{ sheet: HTMLCanvasElement; def: BouquetDef }> {
   return new Promise((ok, no) => {
-    const w = new Worker("/florist.js");
+    const w = new Worker("/florist.js?v=2") // bump when florist.js changes (bypasses the browser cache);
     const stop = () => { w.terminate(); no(new DOMException("aborted", "AbortError")); };
     signal?.addEventListener("abort", stop, { once: true });
     w.onmessage = ({ data: m }: MessageEvent<{ p?: number; o?: Arranged; err?: string }>) => {
