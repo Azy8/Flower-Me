@@ -183,7 +183,7 @@ export function guessRecipe(c: HTMLCanvasElement): Recipe | null {
   const ds = (a: number[], b: number[]) => (a[0] - b[0]) ** 2 * 3 + (a[1] - b[1]) ** 2 * 3 + ((a[2] - b[2]) ** 2 + (a[3] - b[3]) ** 2 + (a[4] - b[4]) ** 2) * 0.12;
   // farthest-point seeding, then 8 rounds of k-means
   let S = [pts[pts.length >> 1]];
-  while (S.length < 10) {
+  while (S.length < 14) {
     let best = pts[0], m = -1;
     for (const p of pts) {
       let q = 1e9;
@@ -204,26 +204,37 @@ export function guessRecipe(c: HTMLCanvasElement): Recipe | null {
     n = z.map((v) => v[5]);
     S = S.map((s, i) => (n[i] ? z[i].slice(0, 5).map((v) => v / n[i]) : s));
   }
-  const types: FlowerType[] = ["rose", "peony", "rose", "pompom"];
+  // Closer to the photo: the type is guessed from colour + size (no AI here, so it is only a guess;
+  // the owner can change it), the leaf colour comes from the photo's greens, and small white
+  // clusters become baby's-breath fillers instead of big flowers.
+  const hueOf = ([r, g, b]: number[]) => {
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+    if (!d) return { h: 0, s: 0 };
+    const h = mx === r ? ((g - b) / d + 6) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    return { h: h * 60, s: d / mx };
+  };
+  const greens = on.map(at).filter(green);
+  const fillers: { type: FillerType; x: number; y: number; color: string }[] = [
+    { type: "eucalyptus", x: 0.2, y: 0.1, color: "#7fa08a" },
+    { type: "greenery", x: 0.3, y: 0.2, color: "#7fa03a" },
+  ];
+  const flowers = S.map((s, i) => {
+    const rgb = s.slice(2);
+    const size = clamp((1.5 * Math.sqrt(n[i])) / bw, 0.11, 0.28);
+    const { h, s: sat } = hueOf(rgb);
+    const white = sat < 0.16 && Math.min(...rgb) > 185;
+    const type: FlowerType = h > 200 && h < 300 && sat > 0.15 ? "hydrangea" : size >= 0.21 ? "peony" : "rose";
+    return { n: n[i], white, type, x: (s[0] - x0) / bw, y: (s[1] - y0) / bh, size, color: H(rgb), center: H(rgb.map((v) => v * 0.72)) };
+  }).filter((f) => f.n > pts.length * 0.015);
+  const main = flowers.filter((f) => !(f.white && f.size < 0.14));
+  for (const f of flowers) if (f.white && f.size < 0.14 && fillers.length < 7) fillers.push({ type: "tiny", x: f.x, y: f.y, color: "#fdf8f2" });
   return tidyRecipe({
     paper: H(zone(0.6, 0.68, 0.14)),
     paper2: H(zone(0.45, 0.6, 0.5)),
     ribbon: H(zone(0.69, 0.8, 0.3)),
-    leaf: "#4c8a3f",
-    fillers: [
-      { type: "greenery", x: 0.3, y: 0.2, color: "#7fa03a" },
-      { type: "greenery", x: 0.72, y: 0.42, color: "#6f9f3a" },
-      { type: "eucalyptus", x: 0.2, y: 0.1, color: "#7fa08a" },
-    ],
-    flowers: S.map((s, i) => ({
-      n: n[i],
-      type: types[i % 4],
-      x: (s[0] - x0) / bw,
-      y: (s[1] - y0) / bh,
-      size: clamp((1.5 * Math.sqrt(n[i])) / bw, 0.11, 0.26),
-      color: H(s.slice(2)),
-      center: H(s.slice(2).map((v) => v * 0.72)),
-    })).filter((f) => f.n > pts.length * 0.02),
+    leaf: greens.length > 30 ? H(med(greens)) : "#4c8a3f",
+    fillers,
+    flowers: main.length ? main : flowers,
   });
 }
 
@@ -338,7 +349,7 @@ export function assemble(stage: HTMLElement, img: CanvasImageSource, def: Bouque
     const p = e.p ?? { x: 0, y: 0, w: 900, h: 1400 };
     e.style.transformOrigin = `${((x - p.x) / p.w) * 100}% ${((y - p.y) / p.h) * 100}%`;
   };
-  const TX = 446, TY = 975, ez = "cubic-bezier(.3,.6,.35,1)", step = Math.min(430, 3500 / def.heads.length);
+  const TX = 446, TY = 975, ez = "cubic-bezier(.3,.6,.35,1)", step = Math.min(480, 4000 / def.heads.length);
   for (const n of ["back", "lapel", "paper", "front"]) {
     const e = m[n];
     if (!e) continue;
@@ -352,16 +363,27 @@ export function assemble(stage: HTMLElement, img: CanvasImageSource, def: Bouque
     go(e, [{ transform: `rotate(${i % 2 ? 7 : -7}deg) scale(.05)`, opacity: 0 }, { opacity: 1, offset: 0.15 }, { transform: `rotate(${i % 2 ? -1.5 : 1.5}deg) scale(1.02)`, offset: 0.75 }, { transform: "none", opacity: 1 }], d, dur, ez);
   };
   def.early.forEach((n, i) => up(m[n], i, 1150 + i * 140, 1500));
-  def.heads.forEach(([id, x, y, near], i) => {
+  // Each flower is already in full bloom: it drops in from above with its stem and is pushed
+  // down into the bouquet (small overshoot, then it settles), one after another.
+  const SH = stage.clientHeight || 600; // px: drops are measured on the real stage
+  def.heads.forEach(([id, x, y], i) => {
     const t = 1900 + i * step;
-    up(m[`${id}-s`], i, t, 1100);
-    up(m[id], i, t, 1200, near ? 830 : TY);
-    [..."cba"].forEach((l, k) => {
-      const e = m[`${id}-${l}`];
-      if (!e) return;
-      at(e, x, y);
-      go(e, [{ transform: `rotate(${(i % 2 ? 1 : -1) * (50 + k * 18)}deg) scale(${[0.35, 0.12, 0.05][k]})`, opacity: k ? 0 : 1 }, { opacity: 1, offset: 0.25 }, { transform: `rotate(${i % 2 ? -2 : 2}deg) scale(1.04)`, offset: 0.8 }, { transform: "none", opacity: 1 }], t + 300 + k * 330, 1250, ez);
-    });
+    const side = i % 2 ? 1 : -1;
+    const dy = (y / 1400 + 0.3) * SH; // starts above the top edge
+    const dx = ((x - 450) / 900) * SH * 0.12;
+    const frames: Keyframe[] = [
+      { transform: `translate(${dx}px,${-dy}px) rotate(${side * 9}deg)`, opacity: 0, easing: "cubic-bezier(.45,0,.85,.55)" },
+      { opacity: 1, offset: 0.18 },
+      { transform: `translate(0,${SH * 0.014}px) rotate(${-side * 1.2}deg)`, opacity: 1, offset: 0.7, easing: "ease-out" },
+      { transform: `translate(0,${-SH * 0.005}px) rotate(${side * 0.4}deg)`, offset: 0.86, easing: "ease-in-out" },
+      { transform: "none", opacity: 1 },
+    ];
+    for (const e of [m[`${id}-s`], m[id]]) {
+      if (!e) continue;
+      at(e, TX, TY); // same pivot (the tie point) for stem and head, so they move as one piece
+      e.querySelectorAll("canvas").forEach((c) => (c.style.visibility = "visible"));
+      go(e, frames, t, 1050, "linear");
+    }
   });
   const end = 1900 + def.heads.length * step;
   up(m[def.near], 0, end - 1700, 1300, 830);
