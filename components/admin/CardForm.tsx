@@ -66,6 +66,24 @@ export function CardForm({ card }: { card?: Card }) {
       />
       {errors.images && <p role="alert" className="text-xs font-semibold text-[#B42318]">{errors.images.message}</p>}
 
+      {/* Optional: the card opens with this bouquet assembling itself, then it stays as the background. */}
+      <div className="flex flex-col gap-1.5 rounded-2xl border border-adm-line bg-adm-soft/40 p-3">
+        <Controller
+          control={control}
+          name="bouquet"
+          render={({ field }) => (
+            <ImagePicker
+              label="ຮູບຊໍ່ດອກໄມ້ · ແອນິເມຊັນຕອນເປີດກາດ"
+              hint="ບໍ່ບັງຄັບ"
+              images={field.value ? [field.value] : []}
+              onChange={(urls) => field.onChange(urls[0] ?? "")}
+              max={1}
+            />
+          )}
+        />
+        <p className="hint">ເມື່ອລູກຄ້າສະແກນ ຊໍ່ດອກໄມ້ຈະຄ່ອຍໆປະກອບຂຶ້ນກ່ອນ ແລ້ວຈຶ່ງຂຶ້ນກາດ · ຮູບທີ່ເຫັນທັງຊໍ່ ພື້ນຫຼັງລຽບ ຈະອອກມາງາມທີ່ສຸດ</p>
+      </div>
+
       <Field label="ຂໍ້ຄວາມກ້ອງຮູບ (ບໍ່ບັງຄັບ)" count={`${caption.length}/100`} error={errors.caption?.message}>
         <input placeholder="ເຊັ່ນ ຄວາມຊົງຈຳຂອງເຮົາ 💗" className="field" {...register("caption")} />
       </Field>

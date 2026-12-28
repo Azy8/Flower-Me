@@ -77,6 +77,8 @@ export type Card = {
   songEnd: number | null;
   createdAt: string;
   images: string[];
+  /** bouquet photo URL for the opening animation, or null */
+  bouquet: string | null;
 };
 
 /** Card page data (get_card() in supabase/schema.sql) */
@@ -86,6 +88,8 @@ export type PublicCard = {
   caption: string | null;
   date: string;
   images: string[];
+  /** bouquet photo URL: assembled as the card's opening animation, then shown behind it */
+  bouquet: string | null;
   song: { title: string; url: string; start: number; end: number | null } | null;
   shop: { name: string; phone: string | null };
 };

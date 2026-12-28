@@ -129,6 +129,7 @@ export async function getCard(token: string): Promise<PublicCard | null> {
   return {
     ...card,
     images: card.images.map(fileUrl),
+    bouquet: card.bouquet ? fileUrl(card.bouquet) : null,
     song: song && { title: song.title, url: fileUrl(song.file), start: song.start, end: song.end },
   };
 }

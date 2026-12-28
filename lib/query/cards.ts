@@ -10,10 +10,10 @@ import { except, qk, type CardFilters } from "./keys";
 import { paged } from "./page";
 
 const CARD_COLUMNS =
-  "id,token,title,message,caption,eventDate:event_date,enabled,songId:song_id,songStart:song_start,songEnd:song_end,createdAt:created_at,images";
+  "id,token,title,message,caption,eventDate:event_date,enabled,songId:song_id,songStart:song_start,songEnd:song_end,createdAt:created_at,images,bouquet";
 const toCard = (r: unknown): Card => {
   const c = r as Card;
-  return { ...c, images: c.images.map(fileUrl) };
+  return { ...c, images: c.images.map(fileUrl), bouquet: c.bouquet ? fileUrl(c.bouquet) : null };
 };
 
 const toRow = (d: CardOutput) => ({
@@ -26,6 +26,7 @@ const toRow = (d: CardOutput) => ({
   song_start: d.songId ? d.songStart : null,
   song_end: d.songId ? d.songEnd : null,
   images: d.images.map(fileName),
+  bouquet: d.bouquet ? fileName(d.bouquet) : null,
 });
 
 // The shop is in Laos: a "day" in the date filter is a Lao calendar day (UTC+7).

@@ -172,6 +172,7 @@ export const CardSchema = z
     songStart: z.number().int().min(0).nullable(),
     songEnd: z.number().int().nullable(),
     images: z.array(fileUrl).max(5, "ສູງສຸດ 5 ຮູບ"),
+    bouquet: z.string(), // "" = no bouquet animation
   })
   .superRefine(endAfterStart("songStart", "songEnd"))
   .transform((d) => ({ ...d, eventDate: d.eventDate || null }));
@@ -188,6 +189,7 @@ export const cardDefaults = (c?: Card): CardInput => ({
   songStart: c?.songStart ?? null,
   songEnd: c?.songEnd ?? null,
   images: c?.images ?? [],
+  bouquet: c?.bouquet ?? "",
 });
 
 /* ---------------- Songs ---------------- */
