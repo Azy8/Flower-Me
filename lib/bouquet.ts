@@ -38,7 +38,7 @@ export type RecipeFlower = { type: FlowerType; x: number; y: number; size: numbe
 export type RecipeFiller = { type: FillerType; x: number; y: number; color: string };
 export type Recipe = {
   seed: number;
-  /** wrapping shape: 0 = tall pointed cone, 0.5 = in between, 1 = round bowl with a dome of flowers */
+  /** wrapping shape: 0.5 = middle (tall rounded back paper above the flowers), 1 = round collar. 0 (old cone) shows as middle. */
   round: number;
   /** small decoration bows around the bouquet (0–12) and their colour (alternating with white) */
   bows: number;
@@ -100,7 +100,7 @@ export function tidyRecipe(v: unknown): Recipe {
   const o = obj(v);
   return {
     seed: Math.floor(num(o.seed, 1, 99999, 1 + Math.floor(Math.random() * 9999))),
-    round: num(o.round, 0, 1, 0),
+    round: num(o.round, 0, 1, 0.5),
     bows: Math.round(num(o.bows, 0, 12, 0)),
     bowColor: hex(o.bowColor, hex(o.ribbon, "#e88aa2")),
     pearls: o.pearls === true,
@@ -268,7 +268,7 @@ export function guessRecipe(c: HTMLCanvasElement): Recipe | null {
   const band = rowW.slice(Math.round(bh * 0.05), Math.max(Math.round(bh * 0.05) + 1, Math.round(bh * 0.15)));
   const wTop = band.reduce((a, b) => a + b, 0) / band.length / wMax;
   const roundness = clamp((0.8 - wTop) / 0.4, 0, 1) * 0.7 + clamp((atMax - 0.2) / 0.25, 0, 1) * 0.3;
-  const round = roundness > 0.66 ? 1 : roundness > 0.33 ? 0.5 : 0;
+  const round = roundness > 0.5 ? 1 : 0.5;
   // Small bows / pearls are placed by hand as decorations (admin), not guessed from the photo.
   const ribbon = zone(0.69, 0.8, 0.3) as C3;
   const bows = 0;
@@ -307,7 +307,7 @@ type Arranged = { layers: Layer[]; order: string[]; early: string[]; late: strin
 /** Model the bouquet in a worker (keeps the page responsive). progress: 0..1 */
 export function buildBouquet(rec: Recipe, progress: (p: number) => void, signal?: AbortSignal): Promise<{ sheet: HTMLCanvasElement; def: BouquetDef }> {
   return new Promise((ok, no) => {
-    const w = new Worker("/florist.js?v=5") // bump when florist.js changes (bypasses the browser cache);
+    const w = new Worker("/florist.js?v=6") // bump when florist.js changes (bypasses the browser cache);
     const stop = () => { w.terminate(); no(new DOMException("aborted", "AbortError")); };
     signal?.addEventListener("abort", stop, { once: true });
     w.onmessage = ({ data: m }: MessageEvent<{ p?: number; o?: Arranged; err?: string }>) => {

@@ -296,7 +296,8 @@ export function BouquetMaker({ value, onChange }: { value: FormBouquet | null; o
   );
 }
 
-const SHAPES: [number, string][] = [[0, "🔺 ແຫຼມສູງ"], [0.5, "ກາງ"], [1, "⚪ ກົມ"]];
+const SHAPES: [number, string][] = [[0.5, "ກາງ · ເຈ້ຍຫຼັງສູງ"], [1, "⚪ ກົມ"]];
+const shapeOf = (round: number) => (round > 0.75 ? 1 : 0.5); // old cone bouquets (0) show as "middle"
 
 /** Shape, paper / ribbon / leaf colours, each flower's colour + type, and which fillers to add. */
 /**
@@ -408,7 +409,7 @@ function RecipeEditor({ rec, onChange, focus, onFocus }: { rec: Recipe; onChange
         <span className="label">ຊົງຊໍ່</span>
         <div className="flex gap-1.5">
           {SHAPES.map(([v, label]) => (
-            <button key={v} type="button" aria-pressed={rec.round === v} onClick={() => set({ round: v })} className={`flex-1 rounded-full px-3 py-1.5 text-xs font-semibold ring-1 ${rec.round === v ? "bg-adm text-white ring-adm" : "bg-white text-adm-ink ring-adm-line"}`}>
+            <button key={v} type="button" aria-pressed={shapeOf(rec.round) === v} onClick={() => set({ round: v })} className={`flex-1 rounded-full px-3 py-1.5 text-xs font-semibold ring-1 ${shapeOf(rec.round) === v ? "bg-adm text-white ring-adm" : "bg-white text-adm-ink ring-adm-line"}`}>
               {label}
             </button>
           ))}
