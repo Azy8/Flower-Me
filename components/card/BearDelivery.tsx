@@ -12,8 +12,8 @@ const INK = "#3a241c";
 const LINE = "#7a4e33"; // soft outline: keeps the arms readable over the tummy and the paper
 const OUT = { stroke: LINE, strokeWidth: 2.5 } as const;
 // Arms: from the shoulders (behind the bouquet) down the sides, round elbow, hands meeting at the bow.
-const ARM_L = "M54 124 C30 144 24 190 36 210 Q50 226 82 220";
-const ARM_R = "M146 124 C170 144 176 190 164 210 Q150 226 118 220";
+const ARM_L = "M58 126 C42 150 38 184 46 204 Q58 222 84 220";
+const ARM_R = "M142 126 C158 150 162 184 154 204 Q142 222 116 220";
 
 // run  = dashes in from the left, straight past the middle and off the other side
 // walk = waddles back in from the right to the middle (looking back over at it)
@@ -119,8 +119,8 @@ export function BearDelivery({ src, def, onAccept }: { src: string | HTMLCanvasE
               <g clipPath={`url(#${clip})`}>
                 {[ARM_L, ARM_R].map((d) => <Arm key={d} d={d} />)}
               </g>
-              <ellipse cx="84" cy="220" rx="10" ry="9" fill={FUR_DARK} {...OUT} />
-              <ellipse cx="116" cy="220" rx="10" ry="9" fill={FUR_DARK} {...OUT} />
+              <ellipse cx="85" cy="220" rx="12.5" ry="11" fill={FUR_DARK} {...OUT} />
+              <ellipse cx="115" cy="220" rx="12.5" ry="11" fill={FUR_DARK} {...OUT} />
             </svg>
           </div>
         </div>
@@ -148,8 +148,8 @@ export function BearDelivery({ src, def, onAccept }: { src: string | HTMLCanvasE
 function Arm({ d }: { d: string }) {
   return (
     <>
-      <path d={d} fill="none" stroke={LINE} strokeWidth="18" strokeLinecap="round" />
-      <path d={d} fill="none" stroke={FUR} strokeWidth="13" strokeLinecap="round" />
+      <path d={d} fill="none" stroke={LINE} strokeWidth="25" strokeLinecap="round" />
+      <path d={d} fill="none" stroke={FUR} strokeWidth="20" strokeLinecap="round" />
     </>
   );
 }
