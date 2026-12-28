@@ -271,7 +271,7 @@ type Arranged = { layers: Layer[]; order: string[]; early: string[]; late: strin
 /** Model the bouquet in a worker (keeps the page responsive). progress: 0..1 */
 export function buildBouquet(rec: Recipe, progress: (p: number) => void, signal?: AbortSignal): Promise<{ sheet: HTMLCanvasElement; def: BouquetDef }> {
   return new Promise((ok, no) => {
-    const w = new Worker("/florist.js?v=3") // bump when florist.js changes (bypasses the browser cache);
+    const w = new Worker("/florist.js?v=4") // bump when florist.js changes (bypasses the browser cache);
     const stop = () => { w.terminate(); no(new DOMException("aborted", "AbortError")); };
     signal?.addEventListener("abort", stop, { once: true });
     w.onmessage = ({ data: m }: MessageEvent<{ p?: number; o?: Arranged; err?: string }>) => {

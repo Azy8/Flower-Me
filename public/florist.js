@@ -196,10 +196,11 @@ for (const q of [-1, 1]) if (!heads.some(h => Math.hypot(h.c[0] - q * .3, h.c[1]
     // ดอกแซม: วางในช่องว่างใกล้ตำแหน่งในรูป
     const late = new Set(), early = new Set(['g0', 'g1', 'g2', 'g3', 'g4']);
     rec.fillers.forEach((f, i) => {
-      let x = (f.x - .5) * 2.2, y = min(2.6, max(.85, 2.62 - 3.45 * f.y)); const ca = rgb(f.color), cb = tone(ca, W1, .4), g = 'e' + i;
+      let x = (f.x - .5) * 2.2, y = low(min(2.6, max(.85, 2.62 - 3.45 * f.y))); /* same height mapping as the flowers */ const ca = rgb(f.color), cb = tone(ca, W1, .4), g = 'e' + i;
       if (f.type === 'eucalyptus') return;
       if (f.type === 'lavender') { early.add(g); const n = 2; for (let q = 0; q < n; q++) lav(g, [0, .1, 0], [x + (q - .5) * .28, mix(2.66, 1.95, RND) + S(0, .3) * (1 - .6 * RND), 0], [x * .15, .1, 0], tone(ca, [0, 0, 0], .3), cb); return; }
       for (let t = 0; t < 40; t++) for (const h of heads) { const dx = x - h.c[0], dy = y - h.c[1], d = Math.hypot(dx, dy) || .01; if (d < h.R * 1.02) { x += dx / d * .02; y += dy / d * .02; } }
+      y = min(y, TOP - .05); // pushed out of the way by flowers, but never floating above the bouquet
       const lim = max(.05, RAD(y - .12) - .20); x = min(lim, max(-lim, x)); const z = max(.1, mix(.78, .12, c01((y - .85) / 1.6)) * (1 - .38 * x * x)) + .04;
       if (f.type === 'greenery') { const G = z > .55 ? 'l' + i : g; (z > .55 ? late : early).add(G); for (let q = 0; q < 420; q++) { const a = S(0, TAU), b = sqrt(r()), h = S(-.14, .17); dot(G, [x + cos(a) * b * .19 * (1 - abs(h)), y + h, z - .05 + sin(a) * b * .12], S(.008, .019), tone(tone(ca, [0, 0, 0], .6), ca, r() * 1.2)); } return; }
       late.add('l' + i); const tiny = f.type === 'tiny'; for (let q = 0; q < (tiny ? 34 : 15); q++) dot('l' + i, [x + S(-.13, .13), y + S(-.12, .12), z + S(-.03, .06)], tiny ? S(.013, .024) : S(.024, .042), tone(ca, cb, r()));
