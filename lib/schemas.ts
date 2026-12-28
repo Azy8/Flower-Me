@@ -174,7 +174,10 @@ export const CardSchema = z
     songEnd: z.number().int().nullable(),
     images: z.array(fileUrl).max(5, "ສູງສຸດ 5 ຮູບ"),
     // null = no bouquet animation. def is checked again by readDef() wherever it is read back.
-    bouquet: z.object({ url: fileUrl, def: z.custom<BouquetDef>((v) => readDef(v) !== null) }).nullable(),
+    // pending = generated sheet not uploaded yet (CardForm uploads it on save, so only the final one is stored).
+    bouquet: z
+      .object({ url: z.string(), def: z.custom<BouquetDef>((v) => readDef(v) !== null), pending: z.string().optional() })
+      .nullable(),
   })
   .superRefine(endAfterStart("songStart", "songEnd"))
   .transform((d) => ({ ...d, eventDate: d.eventDate || null }));

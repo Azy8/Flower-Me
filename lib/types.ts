@@ -2,6 +2,8 @@ import type { BouquetDef } from "./bouquet";
 
 /** Sprite sheet URL + layout of a generated bouquet (lib/bouquet.ts) */
 export type CardBouquet = { url: string; def: BouquetDef };
+/** In the card form: a bouquet chosen but not uploaded yet (uploaded once, when the card is saved). */
+export type FormBouquet = CardBouquet & { pending?: string }; // key into pendingSheets (lib/bouquet.ts)
 
 import type { AdminColorKey, ThemeKey } from "./themes";
 

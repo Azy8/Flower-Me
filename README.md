@@ -32,6 +32,7 @@ browser ──► Firebase Hosting (static HTML/JS from `next build` → out/)
    - Then run [supabase/migrations/20261221_purchase_photos.sql](supabase/migrations/20261221_purchase_photos.sql) once (photos on purchases, private bucket). Run it before deploying.
    - Then run [supabase/migrations/20261222_purchase_kind.sql](supabase/migrations/20261222_purchase_kind.sql) once (purchase type). Run it before deploying.
    - Then run [supabase/migrations/20261223_card_bouquet.sql](supabase/migrations/20261223_card_bouquet.sql) once (generated bouquet that assembles itself when a card opens; also allows PNG uploads). Run it before deploying.
+   - Then run [supabase/migrations/20261224_bouquet_jpg.sql](supabase/migrations/20261224_bouquet_jpg.sql) once (smaller bouquet files on iPhone). Run it before deploying.
 2. **Owner account:**
    - In **Authentication → Users → Add user**, add an email and password, and tick *Auto Confirm User*.
    - Then run this in the SQL Editor:

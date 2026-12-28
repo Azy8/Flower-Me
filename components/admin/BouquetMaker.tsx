@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState } from "react";
 import { BouquetScene } from "@/components/card/BouquetScene";
-import { errorMessage } from "@/lib/api";
 import {
   buildBouquet,
   FILLER_LABEL,
@@ -10,20 +9,26 @@ import {
   FLOWER_LABEL,
   FLOWER_TYPES,
   guessRecipe,
+  pendingSheets,
   photoCanvas,
-  sheetBlob,
   tidyRecipe,
   type BouquetDef,
   type FillerType,
   type FlowerType,
   type Recipe,
 } from "@/lib/bouquet";
-import type { CardBouquet } from "@/lib/types";
-import { uploadBouquet } from "@/lib/upload";
+import type { FormBouquet } from "@/lib/types";
 
 // sheet: a fresh canvas from the builder, or the URL of the bouquet already saved on the card
 type Built = { sheet: HTMLCanvasElement | string; def: BouquetDef };
 type Mode = "view" | "photo" | "building" | "preview";
+
+const keep = (sheet: HTMLCanvasElement) => {
+  const key = crypto.randomUUID();
+  pendingSheets.clear(); // only the latest choice can be saved
+  pendingSheets.set(key, sheet);
+  return key;
+};
 
 /** Used when the photo can't be read: a dome of pink roses the owner can recolour. */
 const DOME: [number, number, number][] = [[0.5, 0.2, 0.17], [0.3, 0.3, 0.15], [0.7, 0.3, 0.15], [0.42, 0.42, 0.15], [0.62, 0.45, 0.14], [0.22, 0.47, 0.13], [0.8, 0.47, 0.13]];
@@ -47,7 +52,7 @@ const FILLER_SPOT: Record<FillerType, Partial<Recipe["fillers"][number]>> = {
  * after each change; flowers are numbered on it like in the list) → "ໃຊ້ຊໍ່ນີ້" uploads it.
  * The photo itself is never uploaded.
  */
-export function BouquetMaker({ value, onChange }: { value: CardBouquet | null; onChange: (v: CardBouquet | null) => void }) {
+export function BouquetMaker({ value, onChange }: { value: FormBouquet | null; onChange: (v: FormBouquet | null) => void }) {
   const [mode, setMode] = useState<Mode>("view");
   const [photo, setPhoto] = useState<string | null>(null); // preview of the picked photo (data URL)
   const [rec, setRec] = useState<Recipe | null>(null);
@@ -56,7 +61,6 @@ export function BouquetMaker({ value, onChange }: { value: CardBouquet | null; o
   const [play, setPlay] = useState(0);
   const [note, setNote] = useState("");
   const [error, setError] = useState("");
-  const [saving, setSaving] = useState(false);
   const [editing, setEditing] = useState(false);
   const [still, setStill] = useState(false); // show the finished bouquet (after a live update) instead of replaying
   const [updating, setUpdating] = useState(false); // live rebuild running behind the current preview
@@ -119,24 +123,14 @@ export function BouquetMaker({ value, onChange }: { value: CardBouquet | null; o
     timer.current = window.setTimeout(() => build(r, true), 900);
   };
 
-  const use = async () => {
+  // Nothing is uploaded here: the sheet is uploaded once when the card is saved (no leftover files
+  // from bouquets that were tried and then replaced).
+  const use = () => {
     if (!built) return;
-    setSaving(true);
-    setError("");
-    try {
-      if (typeof built.sheet === "string") onChange({ url: built.sheet, def: built.def }); // unchanged: no new upload
-      else {
-        const { blob, ext } = await sheetBlob(built.sheet);
-        onChange({ url: await uploadBouquet(blob, ext), def: built.def });
-      }
-      setMode("view");
-      setPhoto(null);
-      setBuilt(null);
-    } catch (e) {
-      setError(errorMessage(e));
-    } finally {
-      setSaving(false);
-    }
+    onChange(typeof built.sheet === "string" ? { url: built.sheet, def: built.def } : { url: "", def: built.def, pending: keep(built.sheet) });
+    setMode("view");
+    setPhoto(null);
+    setBuilt(null);
   };
 
   const cancel = () => {
@@ -173,10 +167,11 @@ export function BouquetMaker({ value, onChange }: { value: CardBouquet | null; o
       {mode === "view" && (
         value ? (
           <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
-            <BouquetScene key={value.url} src={value.url} def={value.def} play={play} still={play === 0} className={`mx-auto h-64 shrink-0 ${stageBg}`} />
+            <BouquetScene key={value.url || "pending"} src={(value.pending && pendingSheets.get(value.pending)) || value.url} def={value.def} play={play} still={play === 0} className={`mx-auto h-64 shrink-0 ${stageBg}`} />
             <div className="flex flex-1 flex-col gap-2">
+              {value.pending && <p className="hint font-semibold text-adm">ຍັງບໍ່ໄດ້ບັນທຶກ · ຊໍ່ຈະຖືກອັບໂຫຼດຕອນກົດບັນທຶກກາດ</p>}
               <button type="button" onClick={() => setPlay((p) => p + 1)} className="btn-outline rounded-xl">▶ ເບິ່ງແອນິເມຊັນ</button>
-              <button type="button" onClick={() => { setRec(value.def.rec); setBuilt({ sheet: value.url, def: value.def }); setStill(true); setEditing(true); setPhoto(null); setMode("preview"); }} className="btn-outline rounded-xl">ປັບສີ / ຊະນິດດອກ</button>
+              <button type="button" onClick={() => { setRec(value.def.rec); setBuilt({ sheet: (value.pending && pendingSheets.get(value.pending)) || value.url, def: value.def }); setStill(true); setEditing(true); setPhoto(null); setMode("preview"); }} className="btn-outline rounded-xl">ປັບສີ / ຊະນິດດອກ</button>
               <button type="button" onClick={() => file.current?.click()} className="btn-outline rounded-xl">ສ້າງຈາກຮູບໃໝ່</button>
               {confirmRemove ? (
                 <div role="alertdialog" aria-label="ຢືນຢັນເອົາຊໍ່ອອກ" className="rounded-[14px] border-2 border-[#B42318] bg-[#FEECEA] p-3">
@@ -251,8 +246,8 @@ export function BouquetMaker({ value, onChange }: { value: CardBouquet | null; o
             </>
           )}
           <div className="flex gap-2">
-            <button type="button" onClick={cancel} disabled={saving} className="btn-outline flex-1 rounded-xl">ຍົກເລີກ</button>
-            <button type="button" onClick={use} disabled={saving} className="btn-primary flex-[2] rounded-xl">{saving ? "ກຳລັງບັນທຶກ…" : "✓ ໃຊ້ຊໍ່ນີ້"}</button>
+            <button type="button" onClick={cancel} className="btn-outline flex-1 rounded-xl">ຍົກເລີກ</button>
+            <button type="button" onClick={use} className="btn-primary flex-[2] rounded-xl">✓ ໃຊ້ຊໍ່ນີ້</button>
           </div>
           <p className="hint">ກົດ “ໃຊ້ຊໍ່ນີ້” ແລ້ວ ຢ່າລືມກົດບັນທຶກກາດຢູ່ລຸ່ມສຸດ</p>
         </div>

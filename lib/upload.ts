@@ -12,7 +12,9 @@ import { BUCKET, db, fileUrl, RECEIPTS } from "./supabase";
 
 const IMAGE_MAX = 10 * 1024 * 1024;
 const AUDIO_MAX = 15 * 1024 * 1024;
-const MAX_SIDE = 1600;
+// Photos are shown at most ~600 px wide (×2 on sharp phone screens): 1280 px is plenty, and much smaller.
+const MAX_SIDE = 1280;
+const QUALITY = 0.75;
 
 async function put(name: string, body: Blob, contentType: string, bucket = BUCKET) {
   const { error } = await db().storage.from(bucket).upload(name, body, { contentType, cacheControl: "31536000", upsert: false });
@@ -26,7 +28,7 @@ export async function removeFiles(names: string[], bucket = BUCKET) {
 }
 
 /**
- * Re-encode an image in the browser: decode → resize (max 1600px) → WebP (JPEG where the browser
+ * Re-encode an image in the browser: decode → resize (max 1280px) → WebP (JPEG where the browser
  * can't encode WebP, e.g. older Safari). Decoding rejects non-images, and re-encoding drops EXIF/GPS metadata.
  */
 async function reencode(file: File): Promise<{ blob: Blob; ext: "webp" | "jpg" }> {
@@ -45,7 +47,7 @@ async function reencode(file: File): Promise<{ blob: Blob; ext: "webp" | "jpg" }
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
   bitmap.close();
-  const toBlob = (type: string) => new Promise<Blob | null>((r) => canvas.toBlob(r, type, 0.8));
+  const toBlob = (type: string) => new Promise<Blob | null>((r) => canvas.toBlob(r, type, QUALITY));
   const webp = await toBlob("image/webp");
   if (webp?.type === "image/webp") return { blob: webp, ext: "webp" };
   const jpg = await toBlob("image/jpeg");
@@ -89,10 +91,10 @@ export async function signedUrls(names: string[]): Promise<Record<string, string
 
 /**
  * Upload a generated bouquet sprite sheet (made in the browser by lib/bouquet.ts, never a user file).
- * Returns its public URL. WebP or PNG only, because the layers need transparency.
+ * Returns its public URL. WebP (with transparency) or JPEG (transparency stored inside, see sheetBlob).
  */
-export async function uploadBouquet(blob: Blob, ext: "webp" | "png") {
-  const type = ext === "webp" ? "image/webp" : "image/png";
+export async function uploadBouquet(blob: Blob, ext: "webp" | "jpg") {
+  const type = ext === "webp" ? "image/webp" : "image/jpeg";
   if (blob.type !== type) throw new ApiError(400, "INVALID_IMAGE");
   if (blob.size > AUDIO_MAX) throw new ApiError(413, "LIMIT_FILE_SIZE"); // bucket limit (15 MB)
   return fileUrl(await put(`${crypto.randomUUID()}.${ext}`, blob, type));

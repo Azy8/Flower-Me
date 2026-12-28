@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, type ReactNode } from "react";
-import { assemble, type BouquetDef } from "@/lib/bouquet";
+import { assemble, loadSheet, type BouquetDef } from "@/lib/bouquet";
 
 /**
  * A generated bouquet assembling itself (see lib/bouquet.ts). Used on the card page (intro, then it
@@ -59,13 +59,8 @@ export function BouquetScene({
       if (still || reduced) end(true);
       else timers.push(window.setTimeout(() => end(false), run.duration));
     };
-    if (typeof src === "string") {
-      const img = new Image();
-      img.decoding = "async";
-      img.onload = () => start(img);
-      img.onerror = () => alive && done.current?.(); // broken file: go straight to the card
-      img.src = src;
-    } else start(src);
+    if (typeof src === "string") loadSheet(src, def).then(start, () => alive && done.current?.()); // broken file: go straight to the card
+    else start(src);
 
     return () => {
       alive = false;

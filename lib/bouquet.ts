@@ -50,7 +50,12 @@ export type Recipe = {
 export type Part = [string, number, number, number, number, number, number];
 /** [id, centreX, centreY, near(0|1), radius] */
 export type Head = [string, number, number, number, number];
-export type BouquetDef = { v: 1; rec: Recipe; heads: Head[]; early: string[]; late: string[]; near: string; order: string[]; parts: Part[] };
+/**
+ * k     — sheet pixels per stage unit (the sheet is stored smaller than the stage to save space; 1 = same size)
+ * alpha — 1 when the sheet is a JPEG with its transparency stored as a grey copy under the colours
+ *         (browsers that can't make WebP, e.g. iPhone Safari: much smaller than PNG)
+ */
+export type BouquetDef = { v: 1; rec: Recipe; heads: Head[]; early: string[]; late: string[]; near: string; order: string[]; parts: Part[]; k?: number; alpha?: 1 };
 
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 const num = (v: unknown, a: number, b: number, d: number) => {
@@ -107,7 +112,9 @@ export function readDef(v: unknown): BouquetDef | null {
     Array.isArray(p) && p.length === 7 && typeof p[0] === "string" && NAME.test(p[0]) && nums(p.slice(1)) &&
     p[3] > 0 && p[4] > 0 && p[3] < 1200 && p[4] < 1700 && p[5] >= 0 && p[6] >= 0;
   if (!parts.every(okPart)) return null;
-  return { v: 1, rec: tidyRecipe(o.rec), heads: heads as Head[], early: o.early, late: o.late, near: o.near, order: o.order, parts: parts as Part[] };
+  const def: BouquetDef = { v: 1, rec: tidyRecipe(o.rec), heads: heads as Head[], early: o.early, late: o.late, near: o.near, order: o.order, parts: parts as Part[], k: num(o.k, 0.3, 1, 1) };
+  if (o.alpha === 1) def.alpha = 1;
+  return def;
 }
 
 /* ---------------- photo → recipe (runs in the admin's browser, no AI / no network) ---------------- */
@@ -263,15 +270,20 @@ export function buildBouquet(rec: Recipe, progress: (p: number) => void, signal?
 }
 
 /** All layers side by side on one sheet (rows, tallest first) + their stage positions. */
+/** Sheet pixels per stage unit: 0.75 keeps it sharp on phones at about half the file size of 1. */
+const SHEET_SCALE = 0.75;
 function pack(o: Arranged, rec: Recipe) {
-  const K = 900 / 1080, W = 2048;
+  const K = 900 / 1080, W = 1600, k = SHEET_SCALE;
   const L = o.layers
-    .map((l) => ({ ...l, W: Math.max(1, Math.round(l.w * K)), H: l.h, X: 0, Y: 0 }))
-    .sort((a, b) => b.H - a.H);
+    .map((l) => {
+      const w = Math.max(1, Math.round(l.w * K)); // stage size
+      return { ...l, W: w, H: l.h, SW: Math.max(1, Math.round(w * k)), SH: Math.max(1, Math.round(l.h * k)), X: 0, Y: 0 };
+    })
+    .sort((a, b) => b.SH - a.SH);
   let x = 0, y = 0, row = 0;
   for (const l of L) {
-    if (x + l.W > W) { x = 0; y += row + 2; row = 0; }
-    l.X = x; l.Y = y; x += l.W + 2; row = Math.max(row, l.H);
+    if (x + l.SW > W) { x = 0; y += row + 2; row = 0; }
+    l.X = x; l.Y = y; x += l.SW + 2; row = Math.max(row, l.SH);
   }
   const sheet = canvas(W, y + row);
   const g = sheet.getContext("2d")!;
@@ -279,7 +291,7 @@ function pack(o: Arranged, rec: Recipe) {
   for (const l of L) {
     const t = canvas(l.w, l.h);
     t.getContext("2d")!.putImageData(new ImageData(l.data, l.w, l.h), 0, 0);
-    g.drawImage(t, l.X, l.Y, l.W, l.H);
+    g.drawImage(t, l.X, l.Y, l.SW, l.SH);
     t.width = 0;
   }
   const def: BouquetDef = {
@@ -291,19 +303,72 @@ function pack(o: Arranged, rec: Recipe) {
     near: "n0",
     order: o.order,
     parts: L.map((l) => [l.name, Math.round(l.x * K), l.y - 145, l.W, l.H, l.X, l.Y]),
+    k,
   };
   return { sheet, def };
 }
 
-/** Sheet → file: WebP keeps transparency and is small; Safari can't encode WebP, so PNG there. */
-export async function sheetBlob(sheet: HTMLCanvasElement): Promise<{ blob: Blob; ext: "webp" | "png" }> {
-  const toBlob = (type: string, q?: number) => new Promise<Blob | null>((r) => sheet.toBlob(r, type, q));
-  const webp = await toBlob("image/webp", 0.86);
-  if (webp?.type === "image/webp") return { blob: webp, ext: "webp" };
-  const png = await toBlob("image/png");
-  if (!png) throw new Error("ENCODE");
-  return { blob: png, ext: "png" };
+const encode = (c: HTMLCanvasElement, type: string, q: number) => new Promise<Blob | null>((r) => c.toBlob(r, type, q));
+
+/**
+ * Sheet → the smallest file this browser can make, on every device:
+ *   WebP with transparency where the browser can encode WebP (Chrome, Android, Edge, Firefox);
+ *   otherwise (iPhone Safari) one JPEG: colours on top, transparency as grey below (alpha = true).
+ */
+export async function sheetBlob(sheet: HTMLCanvasElement): Promise<{ blob: Blob; ext: "webp" | "jpg"; alpha: boolean }> {
+  const webp = await encode(sheet, "image/webp", 0.8);
+  if (webp?.type === "image/webp") return { blob: webp, ext: "webp", alpha: false };
+  const { width: w, height: h } = sheet;
+  const src = sheet.getContext("2d")!.getImageData(0, 0, w, h).data;
+  const out = new ImageData(w, h * 2);
+  const d = out.data, low = w * h * 4;
+  for (let i = 0; i < low; i += 4) {
+    d[i] = src[i]; d[i + 1] = src[i + 1]; d[i + 2] = src[i + 2]; d[i + 3] = 255; // colour, opaque
+    d[low + i] = d[low + i + 1] = d[low + i + 2] = src[i + 3]; d[low + i + 3] = 255; // transparency as grey
+  }
+  const c = canvas(w, h * 2);
+  c.getContext("2d")!.putImageData(out, 0, 0);
+  const jpg = await encode(c, "image/jpeg", 0.8);
+  c.width = 0;
+  if (!jpg) throw new Error("ENCODE");
+  return { blob: jpg, ext: "jpg", alpha: true };
 }
+
+/** Load a saved sheet for assemble(); a JPEG sheet gets its transparency back from the grey half. */
+export function loadSheet(url: string, def: BouquetDef): Promise<CanvasImageSource> {
+  return new Promise((ok, no) => {
+    const img = new Image();
+    img.crossOrigin = "anonymous"; // the public bucket allows it; needed to read pixels of a JPEG sheet
+    img.decoding = "async";
+    img.onerror = () => no(new Error("LOAD"));
+    img.onload = () => {
+      if (!def.alpha) return ok(img);
+      try {
+        const w = img.naturalWidth, h = img.naturalHeight >> 1;
+        const c = canvas(w, h * 2);
+        const g = c.getContext("2d", { willReadFrequently: true })!;
+        g.drawImage(img, 0, 0);
+        const all = g.getImageData(0, 0, w, h * 2), d = all.data, low = w * h * 4;
+        const out = new ImageData(w, h);
+        for (let i = 0; i < low; i += 4) {
+          out.data[i] = d[i]; out.data[i + 1] = d[i + 1]; out.data[i + 2] = d[i + 2]; out.data[i + 3] = d[low + i];
+        }
+        c.height = h;
+        g.putImageData(out, 0, 0);
+        ok(c);
+      } catch (e) {
+        no(e);
+      }
+    };
+    img.src = url;
+  });
+}
+
+/**
+ * Generated sheets waiting for the card to be saved, by key (form values stay plain data).
+ * Lives only in this browser tab.
+ */
+export const pendingSheets = new Map<string, HTMLCanvasElement>();
 
 /* ---------------- the animation (card page + admin preview) ---------------- */
 
@@ -319,10 +384,12 @@ export function assemble(stage: HTMLElement, img: CanvasImageSource, def: Bouque
   const m: Record<string, El> = {};
   const anims: Animation[] = [];
   stage.replaceChildren();
+  const k = def.k ?? 1;
   const one = (n: string) => {
     const [, x, y, w, h, sx, sy] = by[n];
-    const cv = canvas(w, h);
-    cv.getContext("2d")!.drawImage(img, sx, sy, w, h, 0, 0, w, h);
+    const sw = Math.max(1, Math.round(w * k)), sh = Math.max(1, Math.round(h * k)); // size in the sheet
+    const cv = canvas(sw, sh);
+    cv.getContext("2d")!.drawImage(img, sx, sy, sw, sh, 0, 0, sw, sh);
     const c: El = cv;
     c.setAttribute("aria-hidden", "true");
     c.style.cssText = `position:absolute;visibility:hidden;will-change:transform;left:${x / 9}%;top:${y / 14}%;width:${w / 9}%;height:${h / 14}%`;

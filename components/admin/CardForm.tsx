@@ -13,12 +13,14 @@ import { ImagePicker } from "@/components/admin/ImagePicker";
 import { QrPanel } from "@/components/admin/QrPanel";
 import { SongSegment } from "@/components/admin/SongSegment";
 import { Icon } from "@/components/icons";
+import { pendingSheets, sheetBlob } from "@/lib/bouquet";
 import { useDeleteCard, useSaveCard } from "@/lib/query/cards";
 import { useMe } from "@/lib/query/shop";
 import { useSongOptions } from "@/lib/query/songs";
 import { cardDefaults, CardSchema, type CardOutput } from "@/lib/schemas";
 import { cardPath, siteUrl } from "@/lib/site";
 import type { Card } from "@/lib/types";
+import { uploadBouquet } from "@/lib/upload";
 
 /** Create (no card) or edit a greeting card. Editing shows the QR panel and delete. */
 export function CardForm({ card }: { card?: Card }) {
@@ -42,7 +44,16 @@ export function CardForm({ card }: { card?: Card }) {
 
   const onSubmit = async (data: CardOutput) => {
     try {
-      await save.mutateAsync({ id: card?.id, data });
+      let d = data;
+      const pending = d.bouquet?.pending ? pendingSheets.get(d.bouquet.pending) : undefined;
+      if (d.bouquet && pending) {
+        // Upload the chosen bouquet now (smallest format this browser can make), then save the card.
+        const { blob, ext, alpha } = await sheetBlob(pending);
+        const url = await uploadBouquet(blob, ext);
+        d = { ...d, bouquet: { url, def: alpha ? { ...d.bouquet.def, alpha: 1 } : d.bouquet.def } };
+        pendingSheets.clear();
+      }
+      await save.mutateAsync({ id: card?.id, data: d });
       if (!card) reset(); // Next keeps this page alive in the background: start blank next time
       router.push("/admin/cards");
     } catch (e) {

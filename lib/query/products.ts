@@ -93,10 +93,14 @@ export function useSaveProduct() {
     meta: { success: "ບັນທຶກສິນຄ້າແລ້ວ" },
     mutationFn: async ({ id, data }: { id?: number; data: ProductOutput }) => {
       const table = db().from("products");
+      const row = toRow(data);
+      // Photos the product had before this edit: the removed ones are deleted after saving.
+      const before = id ? (await table.select("images").eq("id", id).maybeSingle()).data : null;
       const res = id
-        ? await table.update(toRow(data)).eq("id", id).select("id").single()
-        : await table.insert(toRow(data)).select("id").single();
+        ? await table.update(row).eq("id", id).select("id").single()
+        : await table.insert(row).select("id").single();
       const productId = unwrap(res).id as number;
+      if (before) await removeFiles((before.images as string[]).filter((n) => !row.images.includes(n)));
       // Cost price lives in its own owner-only table: set it, or clear it when the field is empty.
       const costs = db().from("product_costs");
       unwrap(
