@@ -8,15 +8,23 @@ import { Decorations } from "./Decorations";
 const FUR = "#b9825a";
 const FUR_DARK = "#9a6a47";
 const FUR_LIGHT = "#f1d6bd";
+const INK = "#3a241c";
+
+// run  = dashes in from the left and overshoots the middle a little
+// walk = notices, then waddles back to the middle (looking back over at it)
+// here = stops, smiles and offers the bouquet
+type Stage = "run" | "walk" | "here";
 
 /**
- * Card intro "bear": a little bear runs in hugging the finished bouquet, stops and offers it;
- * tapping "ຮັບ" hands it over (onAccept). A tap while it is still running makes it arrive at once.
+ * Card intro "bear": a chibi bear hugging the finished bouquet runs in, overshoots, waddles back,
+ * and offers it; tapping "ຮັບ" hands it over (onAccept). A tap while it is moving makes it arrive.
  * Drawn as two SVG layers (bear behind, arms in front) with the real bouquet hugged between them.
  */
 export function BearDelivery({ src, def, onAccept }: { src: string | HTMLCanvasElement; def: BouquetDef; onAccept: () => void }) {
   // Reduced motion: no running, the bear is simply there.
-  const [arrived, setArrived] = useState(() => typeof window !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches);
+  const [stage, setStage] = useState<Stage>(() =>
+    typeof window !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches ? "here" : "run",
+  );
   const [giving, setGiving] = useState(false);
   const accept = useRef(onAccept);
   useEffect(() => {
@@ -30,27 +38,38 @@ export function BearDelivery({ src, def, onAccept }: { src: string | HTMLCanvasE
     return () => clearTimeout(t);
   }, [giving]);
 
-  const running = !arrived;
+  const here = stage === "here";
+  const move = stage === "run" ? "animate-bear-run-in" : stage === "walk" ? "animate-bear-walk-back" : giving ? "animate-bear-give" : "";
+  const body = stage === "run" ? "animate-bear-bob" : stage === "walk" ? "animate-bear-waddle" : "animate-bear-idle";
+  const leg = stage === "run" ? "animate-bear-leg" : stage === "walk" ? "animate-bear-leg animate-bear-leg-slow" : "";
+  // Pupils glance left (back at the middle it ran past) while walking back.
+  const look = stage === "walk" ? -3 : 0;
+
   return (
-    <div className="flex flex-col items-center gap-6" onClick={() => setArrived(true)}>
+    <div className="flex flex-col items-center gap-4" onClick={() => setStage("here")}>
       <div
-        className={running ? "animate-bear-run-in" : giving ? "animate-bear-give" : ""}
-        onAnimationEnd={(e) => e.target === e.currentTarget && setArrived(true)}
+        className={move}
+        onAnimationEnd={(e) => {
+          if (e.target !== e.currentTarget) return; // ignore the looping animations inside
+          setStage((s) => (s === "run" ? "walk" : "here"));
+        }}
       >
-        <div className={running ? "animate-bear-bob" : "animate-bear-idle"}>
-          <div role="img" aria-label="ໝີນ້ອຍອຸ້ມຊໍ່ດອກໄມ້ມາສົ່ງ" className="relative aspect-[200/300] w-[min(66vw,300px)]">
-            {/* chibi bear behind the bouquet: big round head, round tummy, stubby feet */}
-            <svg viewBox="0 0 200 300" className="pointer-events-none absolute inset-0 size-full" aria-hidden>
-              <ellipse cx="100" cy="286" rx="50" ry="5" fill="#6b4a63" opacity=".15" />
-              <g className={running ? "animate-bear-leg" : ""}>
-                <ellipse cx="76" cy="266" rx="19" ry="16" fill={FUR_DARK} />
-                <ellipse cx="76" cy="271" rx="10" ry="7" fill={FUR_LIGHT} />
+        <div className={body}>
+          <div role="img" aria-label="ໝີນ້ອຍອຸ້ມຊໍ່ດອກໄມ້ມາສົ່ງ" className="relative aspect-[200/322] w-[min(64vw,290px)]">
+            {/* chibi bear behind the bouquet: big round head, round tummy, legs showing below */}
+            <svg viewBox="0 0 200 322" className="pointer-events-none absolute inset-0 size-full" aria-hidden>
+              <ellipse cx="100" cy="313" rx="46" ry="5" fill="#6b4a63" opacity=".15" />
+              <g className={leg}>
+                <rect x="64" y="236" width="28" height="62" rx="14" fill={FUR} />
+                <ellipse cx="77" cy="300" rx="18" ry="11" fill={FUR_DARK} />
+                <ellipse cx="77" cy="302" rx="9" ry="5.5" fill={FUR_LIGHT} />
               </g>
-              <g className={running ? "animate-bear-leg animate-bear-leg-alt" : ""}>
-                <ellipse cx="124" cy="266" rx="19" ry="16" fill={FUR_DARK} />
-                <ellipse cx="124" cy="271" rx="10" ry="7" fill={FUR_LIGHT} />
+              <g className={`${leg} animate-bear-leg-alt`}>
+                <rect x="108" y="236" width="28" height="62" rx="14" fill={FUR} />
+                <ellipse cx="123" cy="300" rx="18" ry="11" fill={FUR_DARK} />
+                <ellipse cx="123" cy="302" rx="9" ry="5.5" fill={FUR_LIGHT} />
               </g>
-              <ellipse cx="100" cy="196" rx="54" ry="58" fill={FUR} />
+              <ellipse cx="100" cy="190" rx="54" ry="60" fill={FUR} />
               <circle cx="58" cy="34" r="17" fill={FUR} />
               <circle cx="142" cy="34" r="17" fill={FUR} />
               <circle cx="58" cy="34" r="9" fill="#e7a9a0" />
@@ -59,18 +78,18 @@ export function BearDelivery({ src, def, onAccept }: { src: string | HTMLCanvasE
               <ellipse cx="100" cy="90" rx="18" ry="13" fill={FUR_LIGHT} />
               <ellipse cx="100" cy="84" rx="6.5" ry="4.5" fill="#4a2f25" />
               <path d="M93 94 Q100 100 107 94" fill="none" stroke="#4a2f25" strokeWidth="2.4" strokeLinecap="round" />
-              {arrived ? (
+              {here ? (
                 <>
                   {/* happy closed eyes once it has arrived */}
-                  <path d="M74 70 Q81 63 88 70" fill="none" stroke="#3a241c" strokeWidth="3.4" strokeLinecap="round" />
-                  <path d="M112 70 Q119 63 126 70" fill="none" stroke="#3a241c" strokeWidth="3.4" strokeLinecap="round" />
+                  <path d="M74 70 Q81 63 88 70" fill="none" stroke={INK} strokeWidth="3.4" strokeLinecap="round" />
+                  <path d="M112 70 Q119 63 126 70" fill="none" stroke={INK} strokeWidth="3.4" strokeLinecap="round" />
                 </>
               ) : (
                 <>
-                  <circle cx="81" cy="69" r="6.5" fill="#3a241c" />
-                  <circle cx="119" cy="69" r="6.5" fill="#3a241c" />
-                  <circle cx="83" cy="66.5" r="2.2" fill="#fff" />
-                  <circle cx="121" cy="66.5" r="2.2" fill="#fff" />
+                  <circle cx={81 + look} cy="69" r="6.5" fill={INK} />
+                  <circle cx={119 + look} cy="69" r="6.5" fill={INK} />
+                  <circle cx={83 + look} cy="66.5" r="2.2" fill="#fff" />
+                  <circle cx={121 + look} cy="66.5" r="2.2" fill="#fff" />
                 </>
               )}
               <ellipse cx="68" cy="86" rx="8" ry="5" fill="#f08fa0" opacity=".55" />
@@ -78,23 +97,23 @@ export function BearDelivery({ src, def, onAccept }: { src: string | HTMLCanvasE
             </svg>
 
             {/* the real bouquet, hugged in front of the tummy */}
-            <BouquetScene src={src} def={def} still className="pointer-events-none absolute left-1/2 top-[15%] h-[78%] -translate-x-1/2">
+            <BouquetScene src={src} def={def} still className="pointer-events-none absolute left-1/2 top-[14%] h-[72.7%] -translate-x-1/2">
               {def.deco && <Decorations items={def.deco} />}
             </BouquetScene>
 
-            {/* arms + paws hugging the bouquet's neck */}
-            <svg viewBox="0 0 200 300" className="pointer-events-none absolute inset-0 size-full" aria-hidden>
-              <path d="M48 186 Q54 242 86 246" fill="none" stroke={FUR} strokeWidth="18" strokeLinecap="round" />
-              <path d="M152 186 Q146 242 114 246" fill="none" stroke={FUR} strokeWidth="18" strokeLinecap="round" />
-              <ellipse cx="88" cy="246" rx="11" ry="10" fill={FUR_DARK} />
-              <ellipse cx="112" cy="246" rx="11" ry="10" fill={FUR_DARK} />
+            {/* arms wrapped around the front of the bouquet, paws meeting just above the bow */}
+            <svg viewBox="0 0 200 322" className="pointer-events-none absolute inset-0 size-full" aria-hidden>
+              <path d="M50 150 C24 178 30 222 80 232" fill="none" stroke={FUR} strokeWidth="17" strokeLinecap="round" />
+              <path d="M150 150 C176 178 170 222 120 232" fill="none" stroke={FUR} strokeWidth="17" strokeLinecap="round" />
+              <ellipse cx="85" cy="232" rx="11" ry="10" fill={FUR_DARK} />
+              <ellipse cx="115" cy="232" rx="11" ry="10" fill={FUR_DARK} />
             </svg>
           </div>
         </div>
       </div>
 
       <div className="h-12">
-        {arrived && !giving && (
+        {here && !giving && (
           <button
             type="button"
             onClick={(e) => {
