@@ -81,8 +81,8 @@
   // Wrapping shape. RND (recipe.round, 0..1): 0 = tall pointed cone (paper rises to points at the back),
   // 1 = round bouquet (wide bowl that stops widening, low even paper edge, flowers form a dome).
   let RND = 0;
-  const RIM = a => mix(.46 + 1.78 * ss(.10, 1.7, abs(a)), .62 + .55 * ss(.10, 1.7, abs(a)), RND);
-  const RAD = y => y < 0 ? .19 + .27 * ss(0, .8, -y) + .04 * -y : mix(.19 + .475 * y ** .95, .19 + .6 * (1 - exp(-2.4 * y)), RND);
+  const RIM = a => mix(.46 + 1.78 * ss(.10, 1.7, abs(a)), .8 + .9 * ss(.35, 1.6, abs(a)), RND);
+  const RAD = y => y < 0 ? .19 + .27 * ss(0, .8, -y) + .04 * -y : mix(.19 + .475 * y ** .95, .19 + .82 * (1 - exp(-2.2 * y)), RND);
   const frame = A => { const X = norm(cross([0, .1, 1], A)); return [X, cross(X, A)]; };
 
   // ---------- สูตรช่อ -> ชิ้นส่วน ----------
@@ -169,7 +169,7 @@
 
     // ตำแหน่งในรูป -> ตำแหน่งในช่อ แล้วดันดอกที่ซ้อนกันออกจากกัน
     // round bouquets: flowers sit lower and closer together, as a dome just above the paper edge
-    const low = y => mix(y, 1.02 + (y - .86) * .55, RND), TOP = mix(2.45, 1.95, RND), MID = mix(1.62, 1.38, RND);
+    const low = y => mix(y, 1.14 + (y - .86) * .42, RND), TOP = mix(2.45, 1.78, RND), MID = mix(1.62, 1.36, RND);
     const fl = rec.flowers.map((f, i) => { const y = low(min(2.42, max(.86, 2.62 - 3.45 * f.y))); return { ...f, id: 'f' + i, x: (f.x - .5) * 2.2, y, R: min(.46, max(.19, f.size * 1.16)) }; });
     const room = fl.reduce((a, f) => a + PI * f.R * f.R, 0), k = min(1.35, max(.72, sqrt(2.9 / room))); for (const f of fl) f.R = min(.46, max(.17, f.R * k));
     // กันล้น: ทั้งดอก (รวมขอบกลีบ) ต้องอยู่ในแนวปากกระดาษที่ความสูงนั้น
@@ -189,16 +189,16 @@
     }
     // ใบไม้รอบช่อ
     const spots = [[-.52, 1.6, .1, -.8, .8], [.52, 1.6, .1, .8, .8], [-.2, 2.1, 0, -.4, 1], [.2, 2.1, 0, .4, 1], [-.36, 1.2, .4, -.5, .9], [.36, 1.2, .4, .5, .9], [0, 2.2, -.05, .05, 1], [-.45, 1.9, 0, -.75, .8], [.45, 1.9, 0, .75, .8]];
-    spots.forEach((s, i) => leafAt('g' + (s[0] < -.1 ? 0 : s[0] > .1 ? 1 : 2), [s[0], low(s[1]), s[2]], [s[3] + S(-.12, .12), s[4], .22], (i === 4 || i === 5 ? .34 : 1) * S(.62, .80), (i === 4 || i === 5 ? .75 : 1) * S(.11, .15), [0, .35, 1], C.leaf, C.stem));
+    spots.forEach((s, i) => leafAt('g' + (s[0] < -.1 ? 0 : s[0] > .1 ? 1 : 2), [s[0], low(s[1]), s[2]], [s[3] + S(-.12, .12), s[4], .22], (i === 4 || i === 5 ? .34 : 1) * S(.62, .80) * (1 - .5 * RND), (i === 4 || i === 5 ? .75 : 1) * S(.11, .15), [0, .35, 1], C.leaf, C.stem));
 for (const q of [-1, 1]) if (!heads.some(h => Math.hypot(h.c[0] - q * .3, h.c[1] - .76) < h.R * 1.05)) leafAt('n0', [q * .13, .80, .68], [q * .58, -.13, .75], .44, .12, [0, 1, .5], C.leaf, C.stem);
     const has = t => rec.fillers.some(f => f.type === t);
-    if (has('eucalyptus') || rec.fillers.length < 2) { euca('g3', [0, .1, 0], [-.92, mix(2.36, 2.0, RND), .05], [-.12, .1, 0], 10, .24); euca('g4', [0, .1, 0], [.94, mix(2.32, 1.96, RND), .05], [.14, .1, 0], 10, .24); }
+    if (has('eucalyptus') || rec.fillers.length < 2) { euca('g3', [0, .1, 0], [-.92, mix(2.36, 1.8, RND), .05], [-.12, .1, 0], 10, .24); euca('g4', [0, .1, 0], [.94, mix(2.32, 1.76, RND), .05], [.14, .1, 0], 10, .24); }
     // ดอกแซม: วางในช่องว่างใกล้ตำแหน่งในรูป
     const late = new Set(), early = new Set(['g0', 'g1', 'g2', 'g3', 'g4']);
     rec.fillers.forEach((f, i) => {
       let x = (f.x - .5) * 2.2, y = min(2.6, max(.85, 2.62 - 3.45 * f.y)); const ca = rgb(f.color), cb = tone(ca, W1, .4), g = 'e' + i;
       if (f.type === 'eucalyptus') return;
-      if (f.type === 'lavender') { early.add(g); const n = 2; for (let q = 0; q < n; q++) lav(g, [0, .1, 0], [x + (q - .5) * .28, 2.66 + S(0, .3), 0], [x * .15, .1, 0], tone(ca, [0, 0, 0], .3), cb); return; }
+      if (f.type === 'lavender') { early.add(g); const n = 2; for (let q = 0; q < n; q++) lav(g, [0, .1, 0], [x + (q - .5) * .28, mix(2.66, 1.95, RND) + S(0, .3) * (1 - .6 * RND), 0], [x * .15, .1, 0], tone(ca, [0, 0, 0], .3), cb); return; }
       for (let t = 0; t < 40; t++) for (const h of heads) { const dx = x - h.c[0], dy = y - h.c[1], d = Math.hypot(dx, dy) || .01; if (d < h.R * 1.02) { x += dx / d * .02; y += dy / d * .02; } }
       const lim = max(.05, RAD(y - .12) - .20); x = min(lim, max(-lim, x)); const z = max(.1, mix(.78, .12, c01((y - .85) / 1.6)) * (1 - .38 * x * x)) + .04;
       if (f.type === 'greenery') { const G = z > .55 ? 'l' + i : g; (z > .55 ? late : early).add(G); for (let q = 0; q < 420; q++) { const a = S(0, TAU), b = sqrt(r()), h = S(-.14, .17); dot(G, [x + cos(a) * b * .19 * (1 - abs(h)), y + h, z - .05 + sin(a) * b * .12], S(.008, .019), tone(tone(ca, [0, 0, 0], .6), ca, r() * 1.2)); } return; }
@@ -219,7 +219,7 @@ for (const q of [-1, 1]) if (!heads.some(h => Math.hypot(h.c[0] - q * .3, h.c[1]
       const rr = rngOf(5 + n), base = n === 2 ? paper2 : paperC, dark = tone(base, [0, 0, 0], .5), lite = tone(base, W1, .5);
       add(n === 2 ? 'back' : 'paper', PU, PV, (u, v) => {
         const a = mix(a0, a1, (u + 1) / 2), near = a > PI ? a - TAU : a, y0 = n === 2 ? .35 : -.86 - .02 * cos(a * 7), y = mix(y0, RIM(near) + (n === 2 ? (.20 + .05 * sin(a * 3 + 1)) * (1 - .5 * RND) : 0) + .035 * sin(a * 5 + n), v);
-        const ruck = (.030 * exp(-abs(y) * 2.6) + .017 * ss(-.1, -.8, y)) * sin(a * 13 + n * 2 + y * 1.4) + .010 * sin(a * 6 + y * 5);
+        const ruck = ((.030 * exp(-abs(y) * 2.6) + .017 * ss(-.1, -.8, y)) * sin(a * 13 + n * 2 + y * 1.4) + .010 * sin(a * 6 + y * 5)) * (1 + .8 * RND) + .02 * RND * sin(a * 21 + y * 9) * ss(.3, 1.2, y);
         const R = RAD(y) * (1 - .05 * exp(-y * y * 18)) + ruck + (n === 2 ? .05 + .06 * v : n ? .022 : 0) + .05 * (1 - .6 * RND) * ss(.82, 1, v) * ss(.3, 1.4, abs(near));
         return [sin(a) * R, y, cos(a) * R];
       }, (u, v) => { const d = .14 * (rr() - .5) + .05 * sin(u * 40 + v * 20) * rr(), e = v > .97 ? .25 : 0; return tone(base, d + e > 0 ? lite : dark, min(.5, abs(d) * .6 + e)); }, .16);
