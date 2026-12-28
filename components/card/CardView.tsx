@@ -50,7 +50,7 @@ export function CardView({ card }: { card: PublicCard }) {
       {/* The bouquet grows first (tap to skip), then stays behind the envelope as a soft background. */}
       {card.bouquet && (
         <div
-          className={`absolute inset-0 flex items-center justify-center transition-[opacity,transform] duration-1000 ${
+          className={`absolute inset-0 flex items-center justify-center transition-[opacity,transform] duration-[1600ms] ease-[cubic-bezier(0.4,0,0.2,1)] ${
             phase === "intro" ? "cursor-pointer" : "pointer-events-none scale-105 opacity-35"
           }`}
         >
@@ -61,7 +61,12 @@ export function CardView({ card }: { card: PublicCard }) {
         <p className="animate-pulse-hint pointer-events-none absolute inset-x-0 bottom-10 text-center text-xs text-plum-700/70">ແຕະເພື່ອຂ້າມ</p>
       )}
 
-      {phase !== "intro" && <Envelope title={card.title} phase={phase} onTap={tapEnvelope} />}
+      {phase !== "intro" && (
+        // After the bouquet intro the envelope rises in softly instead of popping up.
+        <div className={card.bouquet ? "animate-envelope-in relative" : "relative"}>
+          <Envelope title={card.title} phase={phase} onTap={tapEnvelope} />
+        </div>
+      )}
 
       <footer className="absolute inset-x-0 bottom-0 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] text-center text-[11px] text-plum-700/60">
         {card.shop.name}{" "}

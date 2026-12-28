@@ -226,12 +226,19 @@
 .animate-pulse-hint { animation: pulse-hint 2s ease-in-out infinite; }
 .animate-card-pop { animation: card-pop 0.55s cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
 .animate-fade-in { animation: fade-in 0.35s ease-out both; }
+/* Card envelope after the bouquet intro: rises softly into place while the bouquet dims. */
+@keyframes envelope-in {
+  from { opacity: 0; transform: translateY(28px) scale(0.92); filter: blur(4px); }
+  60% { opacity: 1; filter: blur(0); }
+  to { opacity: 1; transform: none; filter: none; }
+}
+.animate-envelope-in { animation: envelope-in 1.3s cubic-bezier(0.22, 1, 0.36, 1) 0.25s both; }
 .animate-eq { animation: eq 0.8s ease-in-out infinite; }
 /* Photo carousel: hide the scrollbar but keep swiping. */
 .no-scrollbar { scrollbar-width: none; }
 .no-scrollbar::-webkit-scrollbar { display: none; }
 @media (prefers-reduced-motion: reduce) {
-  .animate-float-soft, .animate-pulse-hint, .animate-card-pop, .animate-fade-in, .animate-eq { animation: none; }
+  .animate-float-soft, .animate-pulse-hint, .animate-card-pop, .animate-fade-in, .animate-eq, .animate-envelope-in { animation: none; }
 }
 
 /* Lock page scroll while a modal <dialog> (product detail) is open. */
