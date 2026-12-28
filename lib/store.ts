@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { ApiError, unwrap } from "./api";
+import { readDef } from "./bouquet";
 import { isMapUrl } from "./contact";
 import type { ShopInput } from "./schemas";
 import { db, fileName, fileUrl } from "./supabase";
@@ -118,18 +119,19 @@ export function useStorefront(): Loaded<PublicShop> {
 /* ---------------- Greeting card (visitors, by secret token) ---------------- */
 
 const TOKEN = /^[A-Za-z0-9_-]{10,64}$/;
-type CardRow = Omit<PublicCard, "song"> & { song: { title: string; file: string; start: number; end: number | null } | null };
+type CardRow = Omit<PublicCard, "song" | "bouquet"> & { bouquet: string | null; bouquetDef: unknown; song: { title: string; file: string; start: number; end: number | null } | null };
 
 /** Never cached: a card is private and can be disabled at any time. null = missing or disabled. */
 export async function getCard(token: string): Promise<PublicCard | null> {
   if (!TOKEN.test(token)) return null;
   const row = unwrap(await db().rpc("get_card", { p_token: token })) as CardRow | null;
   if (!row) return null;
-  const { song, ...card } = row;
+  const { song, bouquet, bouquetDef, ...card } = row;
+  const def = bouquet ? readDef(bouquetDef) : null;
   return {
     ...card,
     images: card.images.map(fileUrl),
-    bouquet: card.bouquet ? fileUrl(card.bouquet) : null,
+    bouquet: bouquet && def ? { url: fileUrl(bouquet), def } : null,
     song: song && { title: song.title, url: fileUrl(song.file), start: song.start, end: song.end },
   };
 }

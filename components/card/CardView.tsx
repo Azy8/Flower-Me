@@ -3,12 +3,12 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { fmtDate } from "@/lib/format";
 import type { PublicCard } from "@/lib/types";
-import { BouquetIntro } from "./BouquetIntro";
+import { BouquetScene } from "./BouquetScene";
 import FallingPetals from "./FallingPetals";
 import PhotoLightbox from "./PhotoLightbox";
 import { useSegmentAudio, type CardMusic } from "./use-segment-audio";
 
-// intro = the bouquet assembles itself (only when the card has a bouquet photo) →
+// intro = the generated bouquet assembles itself (only when the card has one) →
 // front = closed envelope → back = flipped, letter peeking → opening (letter rises) → open (card modal)
 type Phase = "intro" | "front" | "back" | "opening" | "open";
 
@@ -47,22 +47,21 @@ export function CardView({ card }: { card: PublicCard }) {
         <div className="animate-fade-in absolute inset-x-0 top-5 flex justify-center px-4">{chip}</div>
       )}
 
-      {/* The finished bouquet stays behind the envelope as a soft background. */}
-      {card.bouquet && phase !== "intro" && (
-        // eslint-disable-next-line @next/next/no-img-element -- public card photo, pre-optimized WebP
-        <img
-          src={card.bouquet}
-          alt=""
-          aria-hidden="true"
-          className="animate-fade-in pointer-events-none absolute top-1/2 left-1/2 max-h-[88dvh] max-w-[96vw] -translate-x-1/2 -translate-y-1/2 scale-105 object-contain opacity-30 blur-[1px]"
-        />
+      {/* The bouquet grows first (tap to skip), then stays behind the envelope as a soft background. */}
+      {card.bouquet && (
+        <div
+          className={`absolute inset-0 flex items-center justify-center transition-[opacity,transform] duration-1000 ${
+            phase === "intro" ? "cursor-pointer" : "pointer-events-none scale-105 opacity-35"
+          }`}
+        >
+          <BouquetScene src={card.bouquet.url} def={card.bouquet.def} onDone={() => setPhase("front")} className="h-[min(92dvh,150vw)]" />
+        </div>
+      )}
+      {phase === "intro" && card.bouquet && (
+        <p className="animate-pulse-hint pointer-events-none absolute inset-x-0 bottom-10 text-center text-xs text-plum-700/70">ແຕະເພື່ອຂ້າມ</p>
       )}
 
-      {phase === "intro" && card.bouquet ? (
-        <BouquetIntro src={card.bouquet} onDone={() => setPhase("front")} />
-      ) : (
-        <Envelope title={card.title} phase={phase} onTap={tapEnvelope} />
-      )}
+      {phase !== "intro" && <Envelope title={card.title} phase={phase} onTap={tapEnvelope} />}
 
       <footer className="absolute inset-x-0 bottom-0 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] text-center text-[11px] text-plum-700/60">
         {card.shop.name}{" "}

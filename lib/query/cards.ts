@@ -2,6 +2,7 @@
 
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, unwrap } from "@/lib/api";
+import { readDef } from "@/lib/bouquet";
 import type { CardOutput } from "@/lib/schemas";
 import { db, fileName, fileUrl } from "@/lib/supabase";
 import type { Card } from "@/lib/types";
@@ -10,10 +11,12 @@ import { except, qk, type CardFilters } from "./keys";
 import { paged } from "./page";
 
 const CARD_COLUMNS =
-  "id,token,title,message,caption,eventDate:event_date,enabled,songId:song_id,songStart:song_start,songEnd:song_end,createdAt:created_at,images,bouquet";
+  "id,token,title,message,caption,eventDate:event_date,enabled,songId:song_id,songStart:song_start,songEnd:song_end,createdAt:created_at,images,bouquet,bouquetDef:bouquet_def";
+type CardRow = Omit<Card, "bouquet"> & { bouquet: string | null; bouquetDef: unknown };
 const toCard = (r: unknown): Card => {
-  const c = r as Card;
-  return { ...c, images: c.images.map(fileUrl), bouquet: c.bouquet ? fileUrl(c.bouquet) : null };
+  const { bouquet, bouquetDef, ...c } = r as CardRow;
+  const def = bouquet ? readDef(bouquetDef) : null;
+  return { ...c, images: c.images.map(fileUrl), bouquet: bouquet && def ? { url: fileUrl(bouquet), def } : null };
 };
 
 const toRow = (d: CardOutput) => ({
@@ -26,7 +29,8 @@ const toRow = (d: CardOutput) => ({
   song_start: d.songId ? d.songStart : null,
   song_end: d.songId ? d.songEnd : null,
   images: d.images.map(fileName),
-  bouquet: d.bouquet ? fileName(d.bouquet) : null,
+  bouquet: d.bouquet ? fileName(d.bouquet.url) : null,
+  bouquet_def: d.bouquet?.def ?? null,
 });
 
 // The shop is in Laos: a "day" in the date filter is a Lao calendar day (UTC+7).
@@ -93,9 +97,9 @@ export function useDeleteCard() {
   return useMutation({
     meta: { success: "ລຶບກາດແລ້ວ" },
     mutationFn: async (id: number) => {
-      const rows = unwrap(await db().from("cards").delete().eq("id", id).select("images"));
+      const rows = unwrap(await db().from("cards").delete().eq("id", id).select("images,bouquet"));
       if (!rows.length) throw new ApiError(404, "NOT_FOUND");
-      await removeFiles(rows[0].images as string[]);
+      await removeFiles([...(rows[0].images as string[]), ...(rows[0].bouquet ? [rows[0].bouquet as string] : [])]);
     },
     onSuccess: (_d, id) => invalidate(qk.cards.detail(id)),
   });

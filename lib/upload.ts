@@ -87,6 +87,17 @@ export async function signedUrls(names: string[]): Promise<Record<string, string
   return Object.fromEntries((data ?? []).flatMap((d) => (d.path && d.signedUrl ? [[d.path, d.signedUrl]] : [])));
 }
 
+/**
+ * Upload a generated bouquet sprite sheet (made in the browser by lib/bouquet.ts, never a user file).
+ * Returns its public URL. WebP or PNG only, because the layers need transparency.
+ */
+export async function uploadBouquet(blob: Blob, ext: "webp" | "png") {
+  const type = ext === "webp" ? "image/webp" : "image/png";
+  if (blob.type !== type) throw new ApiError(400, "INVALID_IMAGE");
+  if (blob.size > AUDIO_MAX) throw new ApiError(413, "LIMIT_FILE_SIZE"); // bucket limit (15 MB)
+  return fileUrl(await put(`${crypto.randomUUID()}.${ext}`, blob, type));
+}
+
 /** Real audio format from the file's first bytes (the extension / MIME type are not trusted). */
 async function audioExt(file: File): Promise<"mp3" | "m4a" | null> {
   const b = new Uint8Array(await file.slice(0, 12).arrayBuffer());

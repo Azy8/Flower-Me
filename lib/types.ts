@@ -1,3 +1,8 @@
+import type { BouquetDef } from "./bouquet";
+
+/** Sprite sheet URL + layout of a generated bouquet (lib/bouquet.ts) */
+export type CardBouquet = { url: string; def: BouquetDef };
+
 import type { AdminColorKey, ThemeKey } from "./themes";
 
 // App data shapes (built from Supabase rows in lib/query/* and lib/store.ts).
@@ -77,8 +82,8 @@ export type Card = {
   songEnd: number | null;
   createdAt: string;
   images: string[];
-  /** bouquet photo URL for the opening animation, or null */
-  bouquet: string | null;
+  /** generated bouquet for the opening animation, or null */
+  bouquet: CardBouquet | null;
 };
 
 /** Card page data (get_card() in supabase/schema.sql) */
@@ -88,8 +93,8 @@ export type PublicCard = {
   caption: string | null;
   date: string;
   images: string[];
-  /** bouquet photo URL: assembled as the card's opening animation, then shown behind it */
-  bouquet: string | null;
+  /** generated bouquet: assembles itself as the card's opening animation, then stays behind it */
+  bouquet: CardBouquet | null;
   song: { title: string; url: string; start: number; end: number | null } | null;
   shop: { name: string; phone: string | null };
 };

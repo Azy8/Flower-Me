@@ -1,0 +1,385 @@
+/**
+ * Generated bouquet for greeting cards (adapted from the shop's own "tulip card" prototype).
+ *
+ *   photo ──guessRecipe()──▶ Recipe (flower types, colours, positions; editable in the admin)
+ *         ──buildBouquet()─▶ public/florist.js (Web Worker) models a NEW 3D bouquet, one image layer
+ *                            per flower / petal ring / leaf group …
+ *         ──pack()─────────▶ one sprite sheet image + BouquetDef (where each layer goes, in what order)
+ *         ──assemble()─────▶ the card page grows it: paper → leaves → each flower opens ring by ring → bow
+ *
+ * Coordinates of the finished bouquet are on a 900 × 1400 stage.
+ * SECURITY: BouquetDef comes back from the database and is shown to visitors, so readDef() checks
+ * every field (names, numbers, sizes) before use; nothing in it is ever treated as HTML.
+ */
+
+export const FLOWER_TYPES = ["rose", "peony", "hydrangea", "pompom", "daisy", "lily", "tulip"] as const;
+export const FILLER_TYPES = ["eucalyptus", "greenery", "tiny", "lavender", "berries"] as const;
+export type FlowerType = (typeof FLOWER_TYPES)[number];
+export type FillerType = (typeof FILLER_TYPES)[number];
+
+export const FLOWER_LABEL: Record<FlowerType, string> = {
+  rose: "ກຸຫຼາບ",
+  peony: "ດອກບານໃຫຍ່",
+  hydrangea: "ໄຮເດຣນເຈຍ",
+  pompom: "ດອກກົມ",
+  daisy: "ເດຊີ / ທານຕະວັນ",
+  lily: "ລິລີ",
+  tulip: "ທິວລິບ",
+};
+export const FILLER_LABEL: Record<FillerType, string> = {
+  eucalyptus: "ໃບຢູຄາ",
+  greenery: "ໃບໄມ້ຝອຍ",
+  tiny: "ດອກນ້ອຍ (ຍິບໂຊ)",
+  lavender: "ລາເວນເດີ",
+  berries: "ໝາກໄມ້ນ້ອຍ",
+};
+
+export type RecipeFlower = { type: FlowerType; x: number; y: number; size: number; color: string; center: string };
+export type RecipeFiller = { type: FillerType; x: number; y: number; color: string };
+export type Recipe = {
+  seed: number;
+  paper: string;
+  paper2: string;
+  ribbon: string;
+  leaf: string;
+  flowers: RecipeFlower[];
+  fillers: RecipeFiller[];
+};
+
+/** [name, x, y, w, h, sheetX, sheetY] — a layer on the stage and where it sits in the sprite sheet */
+export type Part = [string, number, number, number, number, number, number];
+/** [id, centreX, centreY, near(0|1), radius] */
+export type Head = [string, number, number, number, number];
+export type BouquetDef = { v: 1; rec: Recipe; heads: Head[]; early: string[]; late: string[]; near: string; order: string[]; parts: Part[] };
+
+const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
+const num = (v: unknown, a: number, b: number, d: number) => {
+  const n = Number(v);
+  return Number.isFinite(n) ? clamp(n, a, b) : d;
+};
+const HEX = /^#[0-9a-f]{6}$/i;
+const hex = (v: unknown, d: string) => (typeof v === "string" && HEX.test(v) ? v.toLowerCase() : d);
+const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object" ? (v as Record<string, unknown>) : {});
+const list = (v: unknown, n: number) => (Array.isArray(v) ? v.slice(0, n) : []);
+
+/** Clean any recipe-like value: every field is clamped / defaulted, unknown types dropped. */
+export function tidyRecipe(v: unknown): Recipe {
+  const o = obj(v);
+  return {
+    seed: Math.floor(num(o.seed, 1, 99999, 1 + Math.floor(Math.random() * 9999))),
+    paper: hex(o.paper, "#e6d2b8"),
+    paper2: hex(o.paper2, "#d9a9b4"),
+    ribbon: hex(o.ribbon, "#e88aa2"),
+    leaf: hex(o.leaf, "#4c8a3f"),
+    flowers: list(o.flowers, 14).map((x) => {
+      const f = obj(x);
+      const color = hex(f.color, "#f0a0b4");
+      return {
+        type: FLOWER_TYPES.includes(f.type as FlowerType) ? (f.type as FlowerType) : "rose",
+        x: num(f.x, 0, 1, 0.5),
+        y: num(f.y, 0, 0.62, 0.3),
+        size: num(f.size, 0.08, 0.42, 0.15),
+        color,
+        center: hex(f.center, color),
+      };
+    }),
+    fillers: list(o.fillers, 7)
+      .map(obj)
+      .filter((f) => FILLER_TYPES.includes(f.type as FillerType))
+      .map((f) => ({ type: f.type as FillerType, x: num(f.x, 0, 1, 0.5), y: num(f.y, 0, 0.6, 0.2), color: hex(f.color, "#8fae5a") })),
+  };
+}
+
+const NAME = /^[a-z0-9*-]{1,12}$/;
+const names = (v: unknown): v is string[] => Array.isArray(v) && v.length < 200 && v.every((s) => typeof s === "string" && NAME.test(s));
+const nums = (v: unknown[]) => v.every((n) => typeof n === "number" && Number.isFinite(n));
+
+/** Validate a stored BouquetDef. null = unusable (the card then opens without the bouquet). */
+export function readDef(v: unknown): BouquetDef | null {
+  const o = obj(v);
+  const heads = o.heads;
+  const parts = o.parts;
+  if (!names(o.order) || !names(o.early) || !names(o.late) || typeof o.near !== "string" || !NAME.test(o.near)) return null;
+  if (!Array.isArray(heads) || !heads.length || heads.length > 20) return null;
+  if (!heads.every((h) => Array.isArray(h) && h.length === 5 && NAME.test(String(h[0])) && nums(h.slice(1)))) return null;
+  if (!Array.isArray(parts) || !parts.length || parts.length > 300) return null;
+  const okPart = (p: unknown) =>
+    Array.isArray(p) && p.length === 7 && typeof p[0] === "string" && NAME.test(p[0]) && nums(p.slice(1)) &&
+    p[3] > 0 && p[4] > 0 && p[3] < 1200 && p[4] < 1700 && p[5] >= 0 && p[6] >= 0;
+  if (!parts.every(okPart)) return null;
+  return { v: 1, rec: tidyRecipe(o.rec), heads: heads as Head[], early: o.early, late: o.late, near: o.near, order: o.order, parts: parts as Part[] };
+}
+
+/* ---------------- photo → recipe (runs in the admin's browser, no AI / no network) ---------------- */
+
+const canvas = (w: number, h: number) => {
+  const c = document.createElement("canvas");
+  c.width = w;
+  c.height = h;
+  return c;
+};
+
+/** Load a user-picked file into a canvas (max 1000 px). Decoding rejects non-images. */
+export async function photoCanvas(file: File): Promise<HTMLCanvasElement> {
+  if (!/^image\/(png|jpeg|webp)$/.test(file.type) || file.size > 20 * 1048576) throw new Error("BAD_FILE");
+  const bmp = await createImageBitmap(file, { imageOrientation: "from-image" });
+  const k = Math.min(1, 1000 / Math.max(bmp.width, bmp.height));
+  const c = canvas(Math.max(1, Math.round(bmp.width * k)), Math.max(1, Math.round(bmp.height * k)));
+  const g = c.getContext("2d")!;
+  g.fillStyle = "#fff";
+  g.fillRect(0, 0, c.width, c.height);
+  g.drawImage(bmp, 0, 0, c.width, c.height);
+  bmp.close();
+  return c;
+}
+
+/**
+ * Read colours and flower positions from the photo's pixels: background = median of the border,
+ * bouquet = everything else; flower heads = k-means clusters of colourful, non-green pixels in the
+ * upper part; paper / ribbon colours from bands lower down. Flower TYPES can't be seen this way,
+ * so a mix is proposed and the owner can change them before building.
+ */
+export function guessRecipe(c: HTMLCanvasElement): Recipe | null {
+  const w = 90;
+  const h = Math.max(1, Math.round((90 * c.height) / c.width));
+  const t = canvas(w, h);
+  const g = t.getContext("2d", { willReadFrequently: true })!;
+  g.imageSmoothingQuality = "high";
+  g.drawImage(c, 0, 0, w, h);
+  const d = g.getImageData(0, 0, w, h).data;
+  type C3 = [number, number, number];
+  const at = (i: number): C3 => [d[i * 4], d[i * 4 + 1], d[i * 4 + 2]];
+  const far = (a: C3, b: C3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+  const med = (a: C3[]): C3 => [0, 1, 2].map((k) => a.map((v) => v[k]).sort((p, q) => p - q)[a.length >> 1]) as C3;
+  const edge: number[] = [];
+  for (let x = 0; x < w; x++) edge.push(x, (h - 1) * w + x);
+  for (let y = 0; y < h; y++) edge.push(y * w, y * w + w - 1);
+  const bg = med(edge.map(at));
+
+  let x0 = w, x1 = 0, y0 = h, y1 = 0;
+  const on: number[] = [];
+  for (let i = 0; i < w * h; i++)
+    if (far(at(i), bg) > 34) {
+      const x = i % w, y = (i / w) | 0;
+      on.push(i);
+      x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+    }
+  if (on.length < 60) return null;
+  const bw = x1 - x0 + 1, bh = y1 - y0 + 1;
+  const H = (a: number[]) => "#" + a.map((v) => clamp(Math.round(v), 0, 255).toString(16).padStart(2, "0")).join("");
+  const zone = (a: number, b: number, m: number) => {
+    const v = on.filter((i) => {
+      const y = (((i / w) | 0) - y0) / bh, x = ((i % w) - x0) / bw;
+      return y > a && y < b && Math.abs(x - 0.5) < m;
+    }).map(at);
+    return v.length ? med(v) : [220, 190, 170];
+  };
+  const green = (c: C3) => c[1] > c[0] * 1.03 && c[1] > c[2] * 1.12;
+  // [x, y, r, g, b]
+  const pts = on
+    .filter((i) => (((i / w) | 0) - y0) / bh < 0.56 && !green(at(i)) && Math.max(...at(i)) > 95)
+    .map((i) => [i % w, (i / w) | 0, ...at(i)]);
+  if (pts.length < 20) return null;
+  const ds = (a: number[], b: number[]) => (a[0] - b[0]) ** 2 * 3 + (a[1] - b[1]) ** 2 * 3 + ((a[2] - b[2]) ** 2 + (a[3] - b[3]) ** 2 + (a[4] - b[4]) ** 2) * 0.12;
+  // farthest-point seeding, then 8 rounds of k-means
+  let S = [pts[pts.length >> 1]];
+  while (S.length < 10) {
+    let best = pts[0], m = -1;
+    for (const p of pts) {
+      let q = 1e9;
+      for (const s of S) q = Math.min(q, ds(p, s));
+      if (q > m) { m = q; best = p; }
+    }
+    S.push(best);
+  }
+  let n: number[] = [];
+  for (let k = 0; k < 8; k++) {
+    const z = S.map(() => [0, 0, 0, 0, 0, 0]);
+    for (const p of pts) {
+      let b = 0, m = 1e12;
+      S.forEach((s, i) => { const q = ds(p, s); if (q < m) { m = q; b = i; } });
+      for (let c = 0; c < 5; c++) z[b][c] += p[c];
+      z[b][5]++;
+    }
+    n = z.map((v) => v[5]);
+    S = S.map((s, i) => (n[i] ? z[i].slice(0, 5).map((v) => v / n[i]) : s));
+  }
+  const types: FlowerType[] = ["rose", "peony", "rose", "pompom"];
+  return tidyRecipe({
+    paper: H(zone(0.6, 0.68, 0.14)),
+    paper2: H(zone(0.45, 0.6, 0.5)),
+    ribbon: H(zone(0.69, 0.8, 0.3)),
+    leaf: "#4c8a3f",
+    fillers: [
+      { type: "greenery", x: 0.3, y: 0.2, color: "#7fa03a" },
+      { type: "greenery", x: 0.72, y: 0.42, color: "#6f9f3a" },
+      { type: "eucalyptus", x: 0.2, y: 0.1, color: "#7fa08a" },
+    ],
+    flowers: S.map((s, i) => ({
+      n: n[i],
+      type: types[i % 4],
+      x: (s[0] - x0) / bw,
+      y: (s[1] - y0) / bh,
+      size: clamp((1.5 * Math.sqrt(n[i])) / bw, 0.11, 0.26),
+      color: H(s.slice(2)),
+      center: H(s.slice(2).map((v) => v * 0.72)),
+    })).filter((f) => f.n > pts.length * 0.02),
+  });
+}
+
+/* ---------------- recipe → layers (Web Worker) → sprite sheet ---------------- */
+
+type Layer = { name: string; x: number; y: number; w: number; h: number; data: Uint8ClampedArray<ArrayBuffer> };
+type Arranged = { layers: Layer[]; order: string[]; early: string[]; late: string[]; heads: Head[] };
+
+/** Model the bouquet in a worker (keeps the page responsive). progress: 0..1 */
+export function buildBouquet(rec: Recipe, progress: (p: number) => void, signal?: AbortSignal): Promise<{ sheet: HTMLCanvasElement; def: BouquetDef }> {
+  return new Promise((ok, no) => {
+    const w = new Worker("/florist.js");
+    const stop = () => { w.terminate(); no(new DOMException("aborted", "AbortError")); };
+    signal?.addEventListener("abort", stop, { once: true });
+    w.onmessage = ({ data: m }: MessageEvent<{ p?: number; o?: Arranged; err?: string }>) => {
+      if (m.p) progress(m.p);
+      if (m.o || m.err) { w.terminate(); signal?.removeEventListener("abort", stop); }
+      if (m.o) {
+        try { ok(pack(m.o, rec)); } catch (e) { no(e); }
+      }
+      if (m.err) no(new Error(m.err));
+    };
+    w.onerror = (e) => { e.preventDefault(); w.terminate(); no(new Error("WORKER")); };
+    w.postMessage(rec);
+  });
+}
+
+/** All layers side by side on one sheet (rows, tallest first) + their stage positions. */
+function pack(o: Arranged, rec: Recipe) {
+  const K = 900 / 1080, W = 2048;
+  const L = o.layers
+    .map((l) => ({ ...l, W: Math.max(1, Math.round(l.w * K)), H: l.h, X: 0, Y: 0 }))
+    .sort((a, b) => b.H - a.H);
+  let x = 0, y = 0, row = 0;
+  for (const l of L) {
+    if (x + l.W > W) { x = 0; y += row + 2; row = 0; }
+    l.X = x; l.Y = y; x += l.W + 2; row = Math.max(row, l.H);
+  }
+  const sheet = canvas(W, y + row);
+  const g = sheet.getContext("2d")!;
+  g.imageSmoothingQuality = "high";
+  for (const l of L) {
+    const t = canvas(l.w, l.h);
+    t.getContext("2d")!.putImageData(new ImageData(l.data, l.w, l.h), 0, 0);
+    g.drawImage(t, l.X, l.Y, l.W, l.H);
+    t.width = 0;
+  }
+  const def: BouquetDef = {
+    v: 1,
+    rec,
+    heads: o.heads,
+    early: o.early,
+    late: o.late,
+    near: "n0",
+    order: o.order,
+    parts: L.map((l) => [l.name, Math.round(l.x * K), l.y - 145, l.W, l.H, l.X, l.Y]),
+  };
+  return { sheet, def };
+}
+
+/** Sheet → file: WebP keeps transparency and is small; Safari can't encode WebP, so PNG there. */
+export async function sheetBlob(sheet: HTMLCanvasElement): Promise<{ blob: Blob; ext: "webp" | "png" }> {
+  const toBlob = (type: string, q?: number) => new Promise<Blob | null>((r) => sheet.toBlob(r, type, q));
+  const webp = await toBlob("image/webp", 0.86);
+  if (webp?.type === "image/webp") return { blob: webp, ext: "webp" };
+  const png = await toBlob("image/png");
+  if (!png) throw new Error("ENCODE");
+  return { blob: png, ext: "png" };
+}
+
+/* ---------------- the animation (card page + admin preview) ---------------- */
+
+type El = HTMLElement & { p?: { x: number; y: number; w: number; h: number } };
+
+/**
+ * Put every layer on the stage (back to front) and grow the bouquet:
+ * wrapping unfolds → leaves → each flower rises on its stem and opens ring by ring → fillers → bow.
+ * Returns the time (ms) until the last piece has landed, plus finish/cancel controls.
+ */
+export function assemble(stage: HTMLElement, img: CanvasImageSource, def: BouquetDef) {
+  const by = Object.fromEntries(def.parts.map((p) => [p[0], p]));
+  const m: Record<string, El> = {};
+  const anims: Animation[] = [];
+  stage.replaceChildren();
+  const one = (n: string) => {
+    const [, x, y, w, h, sx, sy] = by[n];
+    const cv = canvas(w, h);
+    cv.getContext("2d")!.drawImage(img, sx, sy, w, h, 0, 0, w, h);
+    const c: El = cv;
+    c.setAttribute("aria-hidden", "true");
+    c.style.cssText = `position:absolute;visibility:hidden;will-change:transform;left:${x / 9}%;top:${y / 14}%;width:${w / 9}%;height:${h / 14}%`;
+    c.p = { x, y, w, h };
+    return (m[n] = c);
+  };
+  for (const n of def.order) {
+    if (n[0] === "*") {
+      const id = n.slice(1);
+      const d: El = document.createElement("div");
+      d.style.cssText = "position:absolute;inset:0;visibility:hidden;will-change:transform";
+      m[id] = d;
+      for (const l of "abc") if (by[`${id}-${l}`]) d.append(one(`${id}-${l}`));
+      stage.append(d);
+    } else if (by[n]) stage.append(one(n));
+  }
+
+  const go = (e: El | undefined, frames: Keyframe[], delay: number, duration: number, easing: string) => {
+    if (!e) return;
+    e.style.visibility = "visible";
+    anims.push(e.animate(frames, { delay, duration, easing, fill: "both" }));
+  };
+  const at = (e: El, x: number, y: number) => {
+    const p = e.p ?? { x: 0, y: 0, w: 900, h: 1400 };
+    e.style.transformOrigin = `${((x - p.x) / p.w) * 100}% ${((y - p.y) / p.h) * 100}%`;
+  };
+  const TX = 446, TY = 975, ez = "cubic-bezier(.3,.6,.35,1)", step = Math.min(430, 3500 / def.heads.length);
+  for (const n of ["back", "lapel", "paper", "front"]) {
+    const e = m[n];
+    if (!e) continue;
+    const b = n === "back" || n === "lapel";
+    at(e, TX, b ? TY : 1260);
+    go(e, [{ transform: "scale(.12,.04)", opacity: 0 }, { opacity: 1, offset: 0.25 }, { transform: "scale(1.03,1.02)", offset: 0.8 }, { transform: "none", opacity: 1 }], b ? 350 : 0, 1700, "cubic-bezier(.3,.6,.3,1)");
+  }
+  const up = (e: El | undefined, i: number, d: number, dur: number, y = TY) => {
+    if (!e) return;
+    at(e, TX, y);
+    go(e, [{ transform: `rotate(${i % 2 ? 7 : -7}deg) scale(.05)`, opacity: 0 }, { opacity: 1, offset: 0.15 }, { transform: `rotate(${i % 2 ? -1.5 : 1.5}deg) scale(1.02)`, offset: 0.75 }, { transform: "none", opacity: 1 }], d, dur, ez);
+  };
+  def.early.forEach((n, i) => up(m[n], i, 1150 + i * 140, 1500));
+  def.heads.forEach(([id, x, y, near], i) => {
+    const t = 1900 + i * step;
+    up(m[`${id}-s`], i, t, 1100);
+    up(m[id], i, t, 1200, near ? 830 : TY);
+    [..."cba"].forEach((l, k) => {
+      const e = m[`${id}-${l}`];
+      if (!e) return;
+      at(e, x, y);
+      go(e, [{ transform: `rotate(${(i % 2 ? 1 : -1) * (50 + k * 18)}deg) scale(${[0.35, 0.12, 0.05][k]})`, opacity: k ? 0 : 1 }, { opacity: 1, offset: 0.25 }, { transform: `rotate(${i % 2 ? -2 : 2}deg) scale(1.04)`, offset: 0.8 }, { transform: "none", opacity: 1 }], t + 300 + k * 330, 1250, ez);
+    });
+  });
+  const end = 1900 + def.heads.length * step;
+  up(m[def.near], 0, end - 1700, 1300, 830);
+  def.late.forEach((n, i) => up(m[n], i, end + 100 + i * 160, 1200, 830));
+  if (m.bow) {
+    at(m.bow, 440, TY);
+    go(m.bow, [{ transform: "scale(0) rotate(-20deg)" }, { transform: "scale(1.1) rotate(3deg)", offset: 0.65 }, { transform: "none" }], end + 950, 1000, "ease-out");
+  }
+
+  return {
+    duration: end + 2000,
+    /** Jump to the end and lay the single finished picture on top (crisper than the stacked layers). */
+    finish(fade: number) {
+      anims.forEach((a) => a.finish());
+      go(m.full, [{ opacity: 0 }, { opacity: 1 }], 0, Math.max(1, fade), "ease");
+    },
+    cancel() {
+      anims.forEach((a) => a.cancel());
+    },
+  };
+}
