@@ -12,8 +12,8 @@ const INK = "#3a241c";
 const LINE = "#7a4e33"; // soft outline: keeps the arms readable over the tummy and the paper
 const OUT = { stroke: LINE, strokeWidth: 2.5 } as const;
 // Arms: from the shoulders (behind the bouquet) down the sides, round elbow, hands meeting at the bow.
-const ARM_L = "M58 126 C42 150 38 184 46 204 Q58 222 84 220";
-const ARM_R = "M142 126 C158 150 162 184 154 204 Q142 222 116 220";
+const ARM_L = "M50 164 Q54 206 84 220";
+const ARM_R = "M150 164 Q146 206 116 220";
 
 // run  = dashes in from the left, straight past the middle and off the other side
 // walk = waddles back in from the right to the middle (looking back over at it)
