@@ -9,14 +9,18 @@ const FUR = "#b9825a";
 const FUR_DARK = "#9a6a47";
 const FUR_LIGHT = "#f1d6bd";
 const INK = "#3a241c";
+const LINE = "#7a4e33"; // soft outline: keeps the arms readable over the tummy and the paper
+const OUT = { stroke: LINE, strokeWidth: 2.5 } as const;
+const ARM_L = "M44 156 C31 170 29 196 31 218 Q34 242 80 242";
+const ARM_R = "M156 156 C169 170 171 196 169 218 Q166 242 120 242";
 
-// run  = dashes in from the left and overshoots the middle a little
-// walk = notices, then waddles back to the middle (looking back over at it)
+// run  = dashes in from the left, straight past the middle and off the other side
+// walk = waddles back in from the right to the middle (looking back over at it)
 // here = stops, smiles and offers the bouquet
 type Stage = "run" | "walk" | "here";
 
 /**
- * Card intro "bear": a chibi bear hugging the finished bouquet runs in, overshoots, waddles back,
+ * Card intro "bear": a chibi bear hugging the finished bouquet runs across and off, waddles back in,
  * and offers it; tapping "ຮັບ" hands it over (onAccept). A tap while it is moving makes it arrive.
  * Drawn as two SVG layers (bear behind, arms in front) with the real bouquet hugged between them.
  */
@@ -60,24 +64,21 @@ export function BearDelivery({ src, def, onAccept }: { src: string | HTMLCanvasE
             <svg viewBox="0 0 200 300" className="pointer-events-none absolute inset-0 size-full" aria-hidden>
               <ellipse cx="100" cy="292" rx="46" ry="5" fill="#6b4a63" opacity=".15" />
               <g className={leg}>
-                <rect x="64" y="236" width="28" height="42" rx="14" fill={FUR} />
-                <ellipse cx="77" cy="280" rx="18" ry="11" fill={FUR_DARK} />
+                <rect x="64" y="236" width="28" height="42" rx="14" fill={FUR} {...OUT} />
+                <ellipse cx="77" cy="280" rx="18" ry="11" fill={FUR_DARK} {...OUT} />
                 <ellipse cx="77" cy="282" rx="9" ry="5.5" fill={FUR_LIGHT} />
               </g>
               <g className={`${leg} animate-bear-leg-alt`}>
-                <rect x="108" y="236" width="28" height="42" rx="14" fill={FUR} />
-                <ellipse cx="123" cy="280" rx="18" ry="11" fill={FUR_DARK} />
+                <rect x="108" y="236" width="28" height="42" rx="14" fill={FUR} {...OUT} />
+                <ellipse cx="123" cy="280" rx="18" ry="11" fill={FUR_DARK} {...OUT} />
                 <ellipse cx="123" cy="282" rx="9" ry="5.5" fill={FUR_LIGHT} />
               </g>
-              <ellipse cx="100" cy="190" rx="54" ry="60" fill={FUR} />
-              {/* upper arms stay behind the bouquet, so they never cover the flowers */}
-              <path d="M56 148 C36 164 30 188 36 208" fill="none" stroke={FUR} strokeWidth="15" strokeLinecap="round" />
-              <path d="M144 148 C164 164 170 188 164 208" fill="none" stroke={FUR} strokeWidth="15" strokeLinecap="round" />
-              <circle cx="58" cy="34" r="17" fill={FUR} />
-              <circle cx="142" cy="34" r="17" fill={FUR} />
+              <ellipse cx="100" cy="190" rx="54" ry="60" fill={FUR} {...OUT} />
+              <circle cx="58" cy="34" r="17" fill={FUR} {...OUT} />
+              <circle cx="142" cy="34" r="17" fill={FUR} {...OUT} />
               <circle cx="58" cy="34" r="9" fill="#e7a9a0" />
               <circle cx="142" cy="34" r="9" fill="#e7a9a0" />
-              <ellipse cx="100" cy="72" rx="50" ry="46" fill={FUR} />
+              <ellipse cx="100" cy="72" rx="50" ry="46" fill={FUR} {...OUT} />
               <ellipse cx="100" cy="90" rx="18" ry="13" fill={FUR_LIGHT} />
               <ellipse cx="100" cy="84" rx="6.5" ry="4.5" fill="#4a2f25" />
               <path d="M93 94 Q100 100 107 94" fill="none" stroke="#4a2f25" strokeWidth="2.4" strokeLinecap="round" />
@@ -104,12 +105,16 @@ export function BearDelivery({ src, def, onAccept }: { src: string | HTMLCanvasE
               {def.deco && <Decorations items={def.deco} />}
             </BouquetScene>
 
-            {/* forearms wrapped around the front of the bouquet (below the flowers), paws meeting just above the bow */}
+            {/* arms (outlined) come down the sides of the bouquet, nearly straight, paws meeting at the bow */}
             <svg viewBox="0 0 200 300" className="pointer-events-none absolute inset-0 size-full" aria-hidden>
-              <path d="M36 208 C40 228 60 236 82 236" fill="none" stroke={FUR} strokeWidth="15" strokeLinecap="round" />
-              <path d="M164 208 C160 228 140 236 118 236" fill="none" stroke={FUR} strokeWidth="15" strokeLinecap="round" />
-              <ellipse cx="86" cy="236" rx="10" ry="9" fill={FUR_DARK} />
-              <ellipse cx="114" cy="236" rx="10" ry="9" fill={FUR_DARK} />
+              {[ARM_L, ARM_R].map((d) => (
+                <g key={d}>
+                  <path d={d} fill="none" stroke={LINE} strokeWidth="18" strokeLinecap="round" />
+                  <path d={d} fill="none" stroke={FUR} strokeWidth="13" strokeLinecap="round" />
+                </g>
+              ))}
+              <ellipse cx="84" cy="242" rx="10" ry="9" fill={FUR_DARK} {...OUT} />
+              <ellipse cx="116" cy="242" rx="10" ry="9" fill={FUR_DARK} {...OUT} />
             </svg>
           </div>
         </div>
