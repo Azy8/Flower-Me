@@ -12,8 +12,8 @@ const INK = "#3a241c";
 const LINE = "#7a4e33"; // soft outline: keeps the arms readable over the tummy and the paper
 const OUT = { stroke: LINE, strokeWidth: 2.5 } as const;
 // Arms: from the shoulders (behind the bouquet) down the sides, round elbow, hands meeting at the bow.
-const ARM_L = "M52 150 C30 172 24 214 38 236 Q52 252 82 246";
-const ARM_R = "M148 150 C170 172 176 214 162 236 Q148 252 118 246";
+const ARM_L = "M52 148 C32 166 26 196 36 212 Q50 226 82 220";
+const ARM_R = "M148 148 C168 166 174 196 164 212 Q150 226 118 220";
 
 // run  = dashes in from the left, straight past the middle and off the other side
 // walk = waddles back in from the right to the middle (looking back over at it)
@@ -113,14 +113,14 @@ export function BearDelivery({ src, def, onAccept }: { src: string | HTMLCanvasE
             <svg viewBox="0 0 200 300" className="pointer-events-none absolute inset-0 size-full" aria-hidden>
               <defs>
                 <clipPath id={clip}>
-                  <rect x="66" y="200" width="68" height="80" />
+                  <rect x="66" y="180" width="68" height="80" />
                 </clipPath>
               </defs>
               <g clipPath={`url(#${clip})`}>
                 {[ARM_L, ARM_R].map((d) => <Arm key={d} d={d} />)}
               </g>
-              <ellipse cx="84" cy="246" rx="10" ry="9" fill={FUR_DARK} {...OUT} />
-              <ellipse cx="116" cy="246" rx="10" ry="9" fill={FUR_DARK} {...OUT} />
+              <ellipse cx="84" cy="220" rx="10" ry="9" fill={FUR_DARK} {...OUT} />
+              <ellipse cx="116" cy="220" rx="10" ry="9" fill={FUR_DARK} {...OUT} />
             </svg>
           </div>
         </div>
