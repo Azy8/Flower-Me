@@ -3,20 +3,22 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { fmtDate } from "@/lib/format";
 import type { PublicCard } from "@/lib/types";
+import { BearDelivery } from "./BearDelivery";
 import { BouquetScene } from "./BouquetScene";
 import { Decorations } from "./Decorations";
 import FallingPetals from "./FallingPetals";
 import PhotoLightbox from "./PhotoLightbox";
 import { useSegmentAudio, type CardMusic } from "./use-segment-audio";
 
-// With a bouquet: intro = it assembles itself → hang = finished bouquet with the card hanging from
+// With a bouquet: intro = it assembles itself (or, with def.intro "bear": bear = a bear runs in with it →
+// tap "ຮັບ" → receive = the finished bouquet grows into place) → hang = finished bouquet with the card hanging from
 // the bow (tap the card to open it; tap outside an opened envelope → closing → back to hang).
 // front = closed envelope → back = flipped, letter peeking → opening (letter rises) → open (card modal)
-type Phase = "intro" | "hang" | "closing" | "front" | "back" | "opening" | "open";
+type Phase = "intro" | "bear" | "receive" | "hang" | "closing" | "front" | "back" | "opening" | "open";
 
 /** Greeting card opened from a QR (ported from the flower-card app). */
 export function CardView({ card }: { card: PublicCard }) {
-  const [phase, setPhase] = useState<Phase>(card.bouquet ? "intro" : "front");
+  const [phase, setPhase] = useState<Phase>(card.bouquet ? (card.bouquet.def.intro === "bear" ? "bear" : "intro") : "front");
   const [lightbox, setLightbox] = useState(false);
   const [closedFrom, setClosedFrom] = useState<"front" | "back">("front"); // envelope side while it shrinks away
   // Stable object: the audio hook re-creates the <audio> when this reference changes.
@@ -39,7 +41,14 @@ export function CardView({ card }: { card: PublicCard }) {
     const t = setTimeout(() => setPhase("hang"), 450);
     return () => clearTimeout(t);
   }, [phase]);
-  const atBouquet = phase === "intro" || phase === "hang";
+  // The handed-over bouquet grows for 1.2 s, then the card hangs from it.
+  useEffect(() => {
+    if (phase !== "receive") return;
+    const t = setTimeout(() => setPhase("hang"), 1300);
+    return () => clearTimeout(t);
+  }, [phase]);
+  const bear = card.bouquet?.def.intro === "bear";
+  const atBouquet = phase === "intro" || phase === "bear" || phase === "receive" || phase === "hang";
 
   const tapEnvelope = () => {
     if (phase === "front") {
@@ -66,13 +75,23 @@ export function CardView({ card }: { card: PublicCard }) {
             atBouquet ? "" : "pointer-events-none scale-105 opacity-35"
           }`}
         >
-          <BouquetScene src={card.bouquet.url} def={card.bouquet.def} onDone={() => setPhase("hang")} className="h-[min(92dvh,150vw)]">
-            {card.bouquet.def.deco && <Decorations items={card.bouquet.def.deco} show={phase !== "intro"} />}
-            {phase === "hang" && <HangingCard onOpen={() => setPhase("front")} />}
-          </BouquetScene>
+          {phase === "bear" ? (
+            <BearDelivery src={card.bouquet.url} def={card.bouquet.def} onAccept={() => setPhase("receive")} />
+          ) : (
+            <BouquetScene
+              src={card.bouquet.url}
+              def={card.bouquet.def}
+              still={bear}
+              onDone={() => setPhase((p) => (p === "intro" ? "hang" : p))}
+              className={`h-[min(92dvh,150vw)] ${phase === "receive" ? "animate-bouquet-receive" : ""}`}
+            >
+              {card.bouquet.def.deco && <Decorations items={card.bouquet.def.deco} show={phase === "hang" || !atBouquet} />}
+              {phase === "hang" && <HangingCard onOpen={() => setPhase("front")} />}
+            </BouquetScene>
+          )}
         </div>
       )}
-      {card.bouquet && atBouquet && (
+      {card.bouquet && (phase === "intro" || phase === "hang") && (
         <p key={phase} className="animate-pulse-hint pointer-events-none absolute inset-x-0 bottom-10 text-center text-xs text-plum-700/70">
           {phase === "intro" ? "ແຕະເພື່ອຂ້າມ" : "ແຕະກາດທີ່ຫ້ອຍຢູ່ເພື່ອເປີດ 💌"}
         </p>

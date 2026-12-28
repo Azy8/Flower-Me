@@ -87,7 +87,9 @@ export type Head = [string, number, number, number, number];
  * alpha — 1 when the sheet is a JPEG with its transparency stored as a grey copy under the colours
  *         (browsers that can't make WebP, e.g. iPhone Safari: much smaller than PNG)
  */
-export type BouquetDef = { v: 1; rec: Recipe; heads: Head[]; early: string[]; late: string[]; near: string; order: string[]; parts: Part[]; k?: number; alpha?: 1; deco?: Deco[] };
+export type BouquetDef = { v: 1; rec: Recipe; heads: Head[]; early: string[]; late: string[]; near: string; order: string[]; parts: Part[]; k?: number; alpha?: 1; deco?: Deco[]; intro?: "bear" };
+/** How the card opens: the bouquet assembles itself, or a bear runs in carrying it (def.intro = "bear"). */
+export type Intro = "build" | "bear";
 
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 const num = (v: unknown, a: number, b: number, d: number) => {
@@ -152,6 +154,7 @@ export function readDef(v: unknown): BouquetDef | null {
   if (o.alpha === 1) def.alpha = 1;
   const deco = tidyDeco(o.deco);
   if (deco.length) def.deco = deco;
+  if (o.intro === "bear") def.intro = "bear";
   return def;
 }
 

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { BearDelivery } from "@/components/card/BearDelivery";
 import { BouquetScene } from "@/components/card/BouquetScene";
 import { Decorations, Sticker } from "@/components/card/Decorations";
 import {
@@ -21,6 +22,7 @@ import {
   type Deco,
   type FillerType,
   type FlowerType,
+  type Intro,
   type Recipe,
   type Shape,
 } from "@/lib/bouquet";
@@ -75,6 +77,7 @@ export function BouquetMaker({ value, onChange }: { value: FormBouquet | null; o
   const [deco, setDeco] = useState<Deco[]>([]); // decoration stickers (moved freely, no rebuild needed)
   const [sel, setSel] = useState<number | null>(null); // selected sticker
   const [decor, setDecor] = useState(false); // decorating panel open
+  const [bearShow, setBearShow] = useState(false); // full-screen preview of the bear intro
   const [focus, setFocus] = useState<number | null>(null); // flower row being edited → highlighted on the preview
   const file = useRef<HTMLInputElement>(null);
   const abort = useRef<AbortController | null>(null);
@@ -139,7 +142,8 @@ export function BouquetMaker({ value, onChange }: { value: FormBouquet | null; o
   // from bouquets that were tried and then replaced).
   const use = () => {
     if (!built) return;
-    const def: BouquetDef = { ...built.def, deco: deco.length ? deco : undefined };
+    // A new bouquet keeps the intro style chosen for the one it replaces.
+    const def: BouquetDef = { ...built.def, deco: deco.length ? deco : undefined, intro: built.def.intro ?? value?.def.intro };
     onChange(typeof built.sheet === "string" ? { url: built.sheet, def } : { url: "", def, pending: keep(built.sheet) });
     setMode("view");
     setPhoto(null);
@@ -199,7 +203,19 @@ export function BouquetMaker({ value, onChange }: { value: FormBouquet | null; o
             </BouquetScene>
             <div className="flex flex-1 flex-col gap-2">
               {value.pending && <p className="hint font-semibold text-adm">ຍັງບໍ່ໄດ້ບັນທຶກ · ຊໍ່ຈະຖືກອັບໂຫຼດຕອນກົດບັນທຶກກາດ</p>}
-              <button type="button" onClick={() => setPlay((p) => p + 1)} className="btn-outline rounded-xl">▶ ເບິ່ງແອນິເມຊັນ</button>
+              <div role="radiogroup" aria-label="ແບບຕອນເປີດກາດ" className="flex gap-2">
+                {INTRO_CHOICES.map(([k, label]) => {
+                  const on = (value.def.intro ?? "build") === k;
+                  return (
+                    <button key={k} type="button" role="radio" aria-checked={on}
+                      onClick={() => onChange({ ...value, def: { ...value.def, intro: k === "bear" ? "bear" : undefined } })}
+                      className={`flex-1 rounded-xl px-2 py-2 text-xs font-semibold ring-1 ${on ? "bg-adm text-white ring-adm" : "bg-white ring-adm-line"}`}>
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
+              <button type="button" onClick={() => (value.def.intro === "bear" ? setBearShow(true) : setPlay((p) => p + 1))} className="btn-outline rounded-xl">▶ ເບິ່ງແອນິເມຊັນ</button>
               <button type="button" onClick={() => open(false)} className="btn-outline rounded-xl">ປັບສີ / ຊະນິດດອກ</button>
               <button type="button" onClick={() => open(true)} className="btn-outline rounded-xl">✨ ຂອງຕົກແຕ່ງ</button>
               <button type="button" onClick={() => file.current?.click()} className="btn-outline rounded-xl">ສ້າງຈາກຮູບໃໝ່</button>
@@ -221,6 +237,10 @@ export function BouquetMaker({ value, onChange }: { value: FormBouquet | null; o
             💐 ເລືອກຮູບຊໍ່ດອກໄມ້ ເພື່ອສ້າງແອນິເມຊັນ
           </button>
         )
+      )}
+
+      {bearShow && value && (
+        <BearPreview src={(value.pending && pendingSheets.get(value.pending)) || value.url} def={value.def} onClose={() => setBearShow(false)} />
       )}
 
       {mode === "photo" && rec && (
@@ -304,6 +324,34 @@ const SHAPE_CHOICES: [Shape, string][] = [["mid", "ກາງ"], ["tall", "ເຈ
  * Decorations: add stickers from the palette, drag them on the preview, then size / turn / recolour
  * the selected one here. No rebuild needed, changes show at once.
  */
+const INTRO_CHOICES: [Intro, string][] = [["build", "🌸 ປະກອບຊໍ່ທີລະດອກ"], ["bear", "🧸 ໝີແບກຊໍ່ມາສົ່ງ"]];
+
+/** The bear intro as visitors will see it (full screen, ✕ to close). */
+function BearPreview({ src, def, onClose }: { src: string | HTMLCanvasElement; def: BouquetDef; onClose: () => void }) {
+  const [got, setGot] = useState(false);
+  const [run, setRun] = useState(0); // ↻ replays from the start
+  useEffect(() => {
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", esc);
+    return () => window.removeEventListener("keydown", esc);
+  }, [onClose]);
+  return (
+    <div role="dialog" aria-modal="true" aria-label="ຕົວຢ່າງ ໝີແບກຊໍ່ມາສົ່ງ" className="fixed inset-0 z-50 flex items-center justify-center overflow-hidden bg-gradient-to-b from-[#f7e3f3] via-[#f1dcf3] to-[#e6d3f2]">
+      <div className="absolute right-4 top-4 z-10 flex gap-2">
+        <button type="button" onClick={() => { setGot(false); setRun((r) => r + 1); }} className="rounded-full bg-white px-4 py-2 text-sm font-semibold shadow">↻ ເລີ່ມໃໝ່</button>
+        <button type="button" onClick={onClose} className="rounded-full bg-white px-4 py-2 text-sm font-semibold shadow">✕ ປິດ</button>
+      </div>
+      {got ? (
+        <BouquetScene src={src} def={def} still className="animate-bouquet-receive h-[min(85dvh,140vw)]">
+          {def.deco && <Decorations items={def.deco} />}
+        </BouquetScene>
+      ) : (
+        <BearDelivery key={run} src={src} def={def} onAccept={() => setGot(true)} />
+      )}
+    </div>
+  );
+}
+
 function DecoPanel({ deco, onChange, sel, onSelect }: { deco: Deco[]; onChange: (d: Deco[]) => void; sel: number | null; onSelect: (i: number | null) => void }) {
   const cur = sel != null ? deco[sel] : undefined;
   const patch = (p: Partial<Deco>) => sel != null && onChange(deco.map((d, i) => (i === sel ? { ...d, ...p } : d)));
