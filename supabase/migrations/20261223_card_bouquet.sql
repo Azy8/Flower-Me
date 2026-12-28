@@ -12,6 +12,9 @@ alter table public.cards add column if not exists bouquet_def jsonb;
 alter table public.cards drop constraint if exists cards_bouquet_check;
 alter table public.cards drop constraint if exists cards_bouquet_def_check;
 alter table public.cards drop constraint if exists cards_bouquet_pair;
+-- Cards saved with the earlier draft hold a plain photo (no layout): clear it, it can't be animated
+-- any more. Only the bouquet field is cleared; the card's own photos are untouched.
+update public.cards set bouquet = null where bouquet is not null and bouquet_def is null;
 alter table public.cards
   add constraint cards_bouquet_check check (bouquet ~ '^[0-9a-f-]{36}\.(webp|png)$'),
   add constraint cards_bouquet_def_check check (
