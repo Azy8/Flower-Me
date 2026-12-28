@@ -233,12 +233,27 @@
   to { opacity: 1; transform: none; filter: none; }
 }
 .animate-envelope-in { animation: envelope-in 1.3s cubic-bezier(0.22, 1, 0.36, 1) 0.25s both; }
+@keyframes envelope-out {
+  to { opacity: 0; transform: translateY(40px) scale(0.6); filter: blur(3px); }
+}
+.animate-envelope-out { animation: envelope-out 0.45s cubic-bezier(0.4, 0, 1, 1) both; }
+/* The small card hanging from the bouquet's bow: drops in on its string, then swings. */
+@keyframes tag-in {
+  from { opacity: 0; transform: translateY(-30%) scale(0.6); }
+  to { opacity: 1; transform: none; }
+}
+.animate-tag-in { animation: tag-in 0.7s cubic-bezier(0.34, 1.56, 0.64, 1) both; }
+@keyframes tag-swing {
+  from { transform: rotate(-5deg); }
+  to { transform: rotate(5deg); }
+}
+.animate-tag-swing { animation: tag-swing 2.4s ease-in-out infinite alternate; }
 .animate-eq { animation: eq 0.8s ease-in-out infinite; }
 /* Photo carousel: hide the scrollbar but keep swiping. */
 .no-scrollbar { scrollbar-width: none; }
 .no-scrollbar::-webkit-scrollbar { display: none; }
 @media (prefers-reduced-motion: reduce) {
-  .animate-float-soft, .animate-pulse-hint, .animate-card-pop, .animate-fade-in, .animate-eq, .animate-envelope-in { animation: none; }
+  .animate-float-soft, .animate-pulse-hint, .animate-card-pop, .animate-fade-in, .animate-eq, .animate-envelope-in, .animate-envelope-out, .animate-tag-in, .animate-tag-swing { animation: none; }
 }
 
 /* Lock page scroll while a modal <dialog> (product detail) is open. */

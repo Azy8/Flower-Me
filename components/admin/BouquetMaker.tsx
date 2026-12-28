@@ -21,7 +21,8 @@ import {
 import type { CardBouquet } from "@/lib/types";
 import { uploadBouquet } from "@/lib/upload";
 
-type Built = { sheet: HTMLCanvasElement; def: BouquetDef };
+// sheet: a fresh canvas from the builder, or the URL of the bouquet already saved on the card
+type Built = { sheet: HTMLCanvasElement | string; def: BouquetDef };
 type Mode = "view" | "photo" | "building" | "preview";
 
 /** Used when the photo can't be read: a dome of pink roses the owner can recolour. */
@@ -42,7 +43,8 @@ const FILLER_SPOT: Record<FillerType, Partial<Recipe["fillers"][number]>> = {
 /**
  * Card form block: make the bouquet that assembles itself when the card is opened.
  * Pick a photo → confirm → the browser builds a NEW bouquet inspired by it (types + colours,
- * not a copy) → watch the preview, tweak colours / flower types, rebuild → "ໃຊ້ຊໍ່ນີ້" uploads it.
+ * not a copy) → watch the preview, tweak colours / flower types (the preview rebuilds itself shortly
+ * after each change; flowers are numbered on it like in the list) → "ໃຊ້ຊໍ່ນີ້" uploads it.
  * The photo itself is never uploaded.
  */
 export function BouquetMaker({ value, onChange }: { value: CardBouquet | null; onChange: (v: CardBouquet | null) => void }) {
@@ -56,10 +58,15 @@ export function BouquetMaker({ value, onChange }: { value: CardBouquet | null; o
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [still, setStill] = useState(false); // show the finished bouquet (after a live update) instead of replaying
+  const [updating, setUpdating] = useState(false); // live rebuild running behind the current preview
+  const [confirmRemove, setConfirmRemove] = useState(false); // "ເອົາຊໍ່ອອກ" asks first
+  const [focus, setFocus] = useState<number | null>(null); // flower row being edited → highlighted on the preview
   const file = useRef<HTMLInputElement>(null);
   const abort = useRef<AbortController | null>(null);
+  const timer = useRef<number | undefined>(undefined);
 
-  useEffect(() => () => abort.current?.abort(), []);
+  useEffect(() => () => { abort.current?.abort(); clearTimeout(timer.current); }, []);
 
   const pick = async (f: File | undefined) => {
     if (!f) return;
@@ -79,23 +86,37 @@ export function BouquetMaker({ value, onChange }: { value: CardBouquet | null; o
     }
   };
 
-  const build = async (r: Recipe) => {
+  /** quiet = live update while editing: keep showing the current preview, then swap in the finished result. */
+  const build = async (r: Recipe, quiet = false) => {
+    clearTimeout(timer.current);
     abort.current?.abort();
     const ctl = new AbortController();
     abort.current = ctl;
     setError("");
     setProgress(0);
-    setMode("building");
+    if (quiet) setUpdating(true);
+    else setMode("building");
     try {
       const b = await buildBouquet(r, setProgress, ctl.signal);
       setBuilt(b);
+      setStill(quiet);
       setPlay((p) => p + 1);
       setMode("preview");
     } catch (e) {
       if ((e as Error).name === "AbortError") return;
       setError("ສ້າງຊໍ່ບໍ່ສຳເລັດ ລອງໃໝ່ອີກຄັ້ງ (ເຄື່ອງອາດໜ່ວຍຄວາມຈຳບໍ່ພໍ)");
-      setMode(photo ? "photo" : "view");
+      if (!quiet) setMode(photo ? "photo" : "view");
+    } finally {
+      if (abort.current === ctl) setUpdating(false); // a newer build owns the flag otherwise
     }
+  };
+
+  /** Recipe edited on the preview screen: rebuild by itself once the owner pauses (0.9 s). */
+  const edit = (r: Recipe) => {
+    setRec(r);
+    if (mode !== "preview" || !r.flowers.length) return;
+    clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => build(r, true), 900);
   };
 
   const use = async () => {
@@ -103,9 +124,11 @@ export function BouquetMaker({ value, onChange }: { value: CardBouquet | null; o
     setSaving(true);
     setError("");
     try {
-      const { blob, ext } = await sheetBlob(built.sheet);
-      const url = await uploadBouquet(blob, ext);
-      onChange({ url, def: built.def });
+      if (typeof built.sheet === "string") onChange({ url: built.sheet, def: built.def }); // unchanged: no new upload
+      else {
+        const { blob, ext } = await sheetBlob(built.sheet);
+        onChange({ url: await uploadBouquet(blob, ext), def: built.def });
+      }
       setMode("view");
       setPhoto(null);
       setBuilt(null);
@@ -117,7 +140,9 @@ export function BouquetMaker({ value, onChange }: { value: CardBouquet | null; o
   };
 
   const cancel = () => {
+    clearTimeout(timer.current);
     abort.current?.abort();
+    setUpdating(false);
     setMode("view");
     setPhoto(null);
     setBuilt(null);
@@ -151,9 +176,19 @@ export function BouquetMaker({ value, onChange }: { value: CardBouquet | null; o
             <BouquetScene key={value.url} src={value.url} def={value.def} play={play} still={play === 0} className={`mx-auto h-64 shrink-0 ${stageBg}`} />
             <div className="flex flex-1 flex-col gap-2">
               <button type="button" onClick={() => setPlay((p) => p + 1)} className="btn-outline rounded-xl">▶ ເບິ່ງແອນິເມຊັນ</button>
-              <button type="button" onClick={() => { setRec(value.def.rec); setEditing(true); setBuilt(null); setPhoto(null); setMode("photo"); }} className="btn-outline rounded-xl">ປັບສີ / ຊະນິດດອກ</button>
+              <button type="button" onClick={() => { setRec(value.def.rec); setBuilt({ sheet: value.url, def: value.def }); setStill(true); setEditing(true); setPhoto(null); setMode("preview"); }} className="btn-outline rounded-xl">ປັບສີ / ຊະນິດດອກ</button>
               <button type="button" onClick={() => file.current?.click()} className="btn-outline rounded-xl">ສ້າງຈາກຮູບໃໝ່</button>
-              <button type="button" onClick={() => onChange(null)} className="btn rounded-xl border-2 border-[#F3B8B2] bg-white text-[#B42318]">ເອົາຊໍ່ອອກ</button>
+              {confirmRemove ? (
+                <div role="alertdialog" aria-label="ຢືນຢັນເອົາຊໍ່ອອກ" className="rounded-[14px] border-2 border-[#B42318] bg-[#FEECEA] p-3">
+                  <p className="text-sm font-bold text-[#8A1C12]">ເອົາຊໍ່ດອກໄມ້ອອກຈາກກາດນີ້? ກາດຈະເປີດແບບບໍ່ມີແອນິເມຊັນ</p>
+                  <div className="mt-2 flex gap-2">
+                    <button type="button" onClick={() => setConfirmRemove(false)} className="btn-outline flex-1 rounded-xl">ຍົກເລີກ</button>
+                    <button type="button" onClick={() => { setConfirmRemove(false); onChange(null); }} className="btn flex-1 rounded-xl bg-[#B42318] text-white">ເອົາອອກ</button>
+                  </div>
+                </div>
+              ) : (
+                <button type="button" onClick={() => setConfirmRemove(true)} className="btn rounded-xl border-2 border-[#F3B8B2] bg-white text-[#B42318]">ເອົາຊໍ່ອອກ</button>
+              )}
             </div>
           </div>
         ) : (
@@ -193,16 +228,26 @@ export function BouquetMaker({ value, onChange }: { value: CardBouquet | null; o
       {mode === "preview" && built && rec && (
         <div className="flex flex-col gap-3">
           <p className="text-sm font-semibold">ຕົວຢ່າງ · ລູກຄ້າຈະເຫັນແບບນີ້ຕອນເປີດກາດ</p>
-          <BouquetScene src={built.sheet} def={built.def} play={play} className={`mx-auto h-[min(62vh,520px)] ${stageBg}`} />
+          {/* While editing, the preview sticks to the top so changes can be seen next to the list. */}
+          <div className={editing ? "sticky top-16 z-10 -mx-1 rounded-2xl bg-adm-soft/90 p-1 backdrop-blur" : ""}>
+            <BouquetScene src={built.sheet} def={built.def} play={play} still={still} className={`mx-auto ${editing ? "h-[min(42vh,420px)]" : "h-[min(62vh,520px)]"} ${stageBg}`}>
+              {editing && <FlowerNumbers def={built.def} focus={focus} />}
+              {updating && (
+                <span role="status" className="absolute inset-x-0 bottom-2 mx-auto w-max rounded-full bg-white/90 px-3 py-1 text-xs font-semibold text-adm shadow">
+                  ກຳລັງອັບເດດຕົວຢ່າງ… {Math.round(progress * 100)}%
+                </span>
+              )}
+            </BouquetScene>
+          </div>
           <div className="flex flex-wrap gap-2">
-            <button type="button" onClick={() => setPlay((p) => p + 1)} className="btn-outline flex-1 rounded-xl">▶ ເບິ່ງອີກຄັ້ງ</button>
+            <button type="button" onClick={() => { setStill(false); setPlay((p) => p + 1); }} className="btn-outline flex-1 rounded-xl">▶ ເບິ່ງອີກຄັ້ງ</button>
             <button type="button" onClick={reshuffle} className="btn-outline flex-1 rounded-xl">🔀 ຈັດໃໝ່</button>
             <button type="button" onClick={() => setEditing((v) => !v)} className="btn-outline flex-1 rounded-xl">ປັບສີ / ຊະນິດ</button>
           </div>
           {editing && (
             <>
-              <RecipeEditor rec={rec} onChange={setRec} />
-              <button type="button" onClick={() => build(rec)} disabled={!rec.flowers.length} className="btn-outline rounded-xl">ສ້າງໃໝ່ຕາມທີ່ປັບ</button>
+              <p className="hint">ແກ້ແລ້ວ ຕົວຢ່າງຈະອັບເດດເອງໃນບໍ່ເທົ່າໃດວິນາທີ · ເລກໃນລາຍການ = ເລກເທິງດອກໃນຮູບ</p>
+              <RecipeEditor rec={rec} onChange={edit} focus={focus} onFocus={setFocus} />
             </>
           )}
           <div className="flex gap-2">
@@ -219,7 +264,40 @@ export function BouquetMaker({ value, onChange }: { value: CardBouquet | null; o
 }
 
 /** Paper / ribbon / leaf colours, each flower's colour + type, and which fillers to add. */
-function RecipeEditor({ rec, onChange }: { rec: Recipe; onChange: (r: Recipe) => void }) {
+/**
+ * Flower numbers on the preview (same numbers as the list), kept off the flowers themselves:
+ * a small badge sits on each flower's upper-left edge; the flower being edited gets a ring around
+ * it and the other badges fade out.
+ */
+const STAGE_PER_UNIT = 317; // ≈ stage units (900-wide stage) per bouquet-model unit at flower depth
+function FlowerNumbers({ def, focus }: { def: BouquetDef; focus: number | null }) {
+  return def.heads.map(([id, x, y, , r]) => {
+    const i = Number(id.slice(1)); // florist ids: "f" + index in recipe.flowers
+    const on = i === focus;
+    const rad = r * STAGE_PER_UNIT; // flower radius on the stage
+    const edge = rad * 0.75;
+    return (
+      <span key={id} aria-hidden="true" className="pointer-events-none">
+        {on && (
+          <span
+            style={{ left: `${x / 9}%`, top: `${y / 14}%`, width: `${((rad * 2.1) / 900) * 100}%` }}
+            className="absolute aspect-square -translate-x-1/2 -translate-y-1/2 rounded-full border-[3px] border-white shadow-[0_0_0_2px_var(--a)]"
+          />
+        )}
+        <span
+          style={{ left: `${(x - edge) / 9}%`, top: `${(y - edge) / 14}%` }}
+          className={`absolute flex -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full font-bold shadow transition-all ${
+            on ? "z-10 size-6 bg-adm text-xs text-white ring-2 ring-white" : focus == null ? "size-4 bg-white/85 text-[9px] text-adm" : "size-4 bg-white/60 text-[9px] text-adm opacity-0"
+          }`}
+        >
+          {i + 1}
+        </span>
+      </span>
+    );
+  });
+}
+
+function RecipeEditor({ rec, onChange, focus, onFocus }: { rec: Recipe; onChange: (r: Recipe) => void; focus?: number | null; onFocus?: (i: number | null) => void }) {
   const set = (patch: Partial<Recipe>) => onChange({ ...rec, ...patch });
   const setFlower = (i: number, patch: Partial<Recipe["flowers"][number]>) =>
     set({ flowers: rec.flowers.map((f, j) => (j === i ? { ...f, ...patch, ...(patch.color ? { center: patch.color } : {}) } : f)) });
@@ -259,9 +337,15 @@ function RecipeEditor({ rec, onChange }: { rec: Recipe; onChange: (r: Recipe) =>
             {FLOWER_TYPES.map((t) => <option key={t} value={t}>{FLOWER_LABEL[t]}</option>)}
           </select>
         </span>
-        <ul className="flex flex-col gap-1.5">
+        <ul className="flex flex-col gap-1.5" onPointerLeave={(e) => e.pointerType === "mouse" && onFocus?.(null)}>
           {rec.flowers.map((f, i) => (
-            <li key={i} className="flex items-center gap-2">
+            <li
+              key={i}
+              onPointerEnter={() => onFocus?.(i)}
+              onFocusCapture={() => onFocus?.(i)}
+              className={`flex items-center gap-2 rounded-lg p-0.5 transition-colors ${focus === i ? "bg-adm-soft" : ""}`}
+            >
+              <span className={`flex size-6 shrink-0 items-center justify-center rounded-full text-[11px] font-bold ${focus === i ? "bg-adm text-white" : "bg-adm-soft text-adm"}`}>{i + 1}</span>
               <input type="color" aria-label={`ສີດອກທີ ${i + 1}`} value={f.color} onChange={(e) => setFlower(i, { color: e.target.value })} className="size-9 shrink-0 cursor-pointer rounded-lg border border-adm-line bg-white p-0.5" />
               <select aria-label={`ຊະນິດດອກທີ ${i + 1}`} value={f.type} onChange={(e) => setFlower(i, { type: e.target.value as FlowerType })} className="field min-h-0 flex-1 py-2 text-sm">
                 {FLOWER_TYPES.map((t) => <option key={t} value={t}>{FLOWER_LABEL[t]}</option>)}

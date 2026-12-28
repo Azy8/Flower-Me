@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { assemble, type BouquetDef } from "@/lib/bouquet";
 
 /**
@@ -10,6 +10,7 @@ import { assemble, type BouquetDef } from "@/lib/bouquet";
  *   play  — change it to play again
  *   still — show the finished bouquet at once (no animation)
  *   onDone — called once the bouquet is complete (or skipped by a tap)
+ *   children — drawn on top, positioned in % of the bouquet (e.g. the card tag hanging from the bow)
  */
 export function BouquetScene({
   src,
@@ -18,6 +19,7 @@ export function BouquetScene({
   still = false,
   onDone,
   className = "",
+  children,
 }: {
   src: string | HTMLCanvasElement;
   def: BouquetDef;
@@ -25,6 +27,7 @@ export function BouquetScene({
   still?: boolean;
   onDone?: () => void;
   className?: string;
+  children?: ReactNode;
 }) {
   const stage = useRef<HTMLDivElement>(null);
   const skip = useRef<() => void>(() => {});
@@ -74,12 +77,13 @@ export function BouquetScene({
 
   return (
     <div
-      role="img"
+      role={children ? "group" : "img"}
       aria-label="ຊໍ່ດອກໄມ້"
       onClick={() => skip.current()}
       className={`relative aspect-[900/1400] [-webkit-tap-highlight-color:transparent] ${className}`}
     >
       <div ref={stage} className="absolute inset-0" />
+      {children}
     </div>
   );
 }

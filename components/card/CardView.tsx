@@ -8,14 +8,16 @@ import FallingPetals from "./FallingPetals";
 import PhotoLightbox from "./PhotoLightbox";
 import { useSegmentAudio, type CardMusic } from "./use-segment-audio";
 
-// intro = the generated bouquet assembles itself (only when the card has one) →
+// With a bouquet: intro = it assembles itself → hang = finished bouquet with the card hanging from
+// the bow (tap the card to open it; tap outside an opened envelope → closing → back to hang).
 // front = closed envelope → back = flipped, letter peeking → opening (letter rises) → open (card modal)
-type Phase = "intro" | "front" | "back" | "opening" | "open";
+type Phase = "intro" | "hang" | "closing" | "front" | "back" | "opening" | "open";
 
 /** Greeting card opened from a QR (ported from the flower-card app). */
 export function CardView({ card }: { card: PublicCard }) {
   const [phase, setPhase] = useState<Phase>(card.bouquet ? "intro" : "front");
   const [lightbox, setLightbox] = useState(false);
+  const [closedFrom, setClosedFrom] = useState<"front" | "back">("front"); // envelope side while it shrinks away
   // Stable object: the audio hook re-creates the <audio> when this reference changes.
   const music = useMemo<CardMusic | null>(
     () => card.song && { src: card.song.url, title: card.song.title, start: card.song.start, end: card.song.end },
@@ -29,6 +31,14 @@ export function CardView({ card }: { card: PublicCard }) {
     const t = setTimeout(() => setPhase("open"), 750);
     return () => clearTimeout(t);
   }, [phase]);
+
+  // Envelope shrinks away first, then the bouquet with the hanging card is back.
+  useEffect(() => {
+    if (phase !== "closing") return;
+    const t = setTimeout(() => setPhase("hang"), 450);
+    return () => clearTimeout(t);
+  }, [phase]);
+  const atBouquet = phase === "intro" || phase === "hang";
 
   const tapEnvelope = () => {
     if (phase === "front") {
@@ -47,25 +57,40 @@ export function CardView({ card }: { card: PublicCard }) {
         <div className="animate-fade-in absolute inset-x-0 top-5 flex justify-center px-4">{chip}</div>
       )}
 
-      {/* The bouquet grows first (tap to skip), then stays behind the envelope as a soft background. */}
+      {/* The bouquet grows first (tap to skip). Then the card hangs from the bow; while the card is
+          open the bouquet stays behind it as a soft background. */}
       {card.bouquet && (
         <div
           className={`absolute inset-0 flex items-center justify-center transition-[opacity,transform] duration-[1600ms] ease-[cubic-bezier(0.4,0,0.2,1)] ${
-            phase === "intro" ? "cursor-pointer" : "pointer-events-none scale-105 opacity-35"
+            atBouquet ? "" : "pointer-events-none scale-105 opacity-35"
           }`}
         >
-          <BouquetScene src={card.bouquet.url} def={card.bouquet.def} onDone={() => setPhase("front")} className="h-[min(92dvh,150vw)]" />
+          <BouquetScene src={card.bouquet.url} def={card.bouquet.def} onDone={() => setPhase("hang")} className="h-[min(92dvh,150vw)]">
+            {phase === "hang" && <HangingCard onOpen={() => setPhase("front")} />}
+          </BouquetScene>
         </div>
       )}
-      {phase === "intro" && card.bouquet && (
-        <p className="animate-pulse-hint pointer-events-none absolute inset-x-0 bottom-10 text-center text-xs text-plum-700/70">ແຕະເພື່ອຂ້າມ</p>
+      {card.bouquet && atBouquet && (
+        <p key={phase} className="animate-pulse-hint pointer-events-none absolute inset-x-0 bottom-10 text-center text-xs text-plum-700/70">
+          {phase === "intro" ? "ແຕະເພື່ອຂ້າມ" : "ແຕະກາດທີ່ຫ້ອຍຢູ່ເພື່ອເປີດ 💌"}
+        </p>
       )}
 
-      {phase !== "intro" && (
-        // After the bouquet intro the envelope rises in softly instead of popping up.
-        <div className={card.bouquet ? "animate-envelope-in relative" : "relative"}>
-          <Envelope title={card.title} phase={phase} onTap={tapEnvelope} />
+      {/* Opened envelope over the bouquet: tapping anywhere outside it puts it back on the bouquet. */}
+      {card.bouquet && (phase === "front" || phase === "back") && (
+        <button type="button" aria-label="ກັບໄປເບິ່ງຊໍ່ດອກໄມ້" onClick={() => {
+            setClosedFrom(phase === "back" ? "back" : "front");
+            setPhase("closing");
+          }} className="no-fx absolute inset-0 cursor-default [-webkit-tap-highlight-color:transparent]" />
+      )}
+      {!atBouquet && (
+        // From the bouquet the envelope rises in softly instead of popping up (and shrinks away when closed).
+        <div className={`relative ${card.bouquet ? (phase === "closing" ? "animate-envelope-out" : "animate-envelope-in") : ""}`}>
+          <Envelope title={card.title} phase={phase === "closing" ? closedFrom : phase} onTap={tapEnvelope} />
         </div>
+      )}
+      {card.bouquet && (phase === "front" || phase === "back") && (
+        <p className="animate-fade-in pointer-events-none absolute inset-x-0 bottom-10 text-center text-[11px] text-plum-700/60">ແຕະບ່ອນວ່າງເພື່ອກັບໄປເບິ່ງຊໍ່ດອກໄມ້</p>
       )}
 
       <footer className="absolute inset-x-0 bottom-0 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] text-center text-[11px] text-plum-700/60">
@@ -82,6 +107,32 @@ export function CardView({ card }: { card: PublicCard }) {
       )}
       {lightbox && <PhotoLightbox images={card.images} caption={card.caption ?? ""} onClose={() => setLightbox(false)} />}
     </main>
+  );
+}
+
+/** Small envelope tied to the bouquet's bow with a string, swinging gently. Tap → the big envelope. */
+function HangingCard({ onOpen }: { onOpen: () => void }) {
+  return (
+    <button
+      type="button"
+      aria-label="ແຕະເພື່ອເປີດກາດ"
+      onClick={(e) => {
+        e.stopPropagation(); // not a "skip" tap on the bouquet
+        onOpen();
+      }}
+      // Hangs from just below the bow (bow knot ≈ 49% / 70% of the bouquet).
+      className="no-fx animate-tag-in absolute top-[70%] left-[52%] w-[24%] cursor-pointer outline-none [-webkit-tap-highlight-color:transparent]"
+    >
+      <span className="animate-tag-swing block origin-top">
+        {/* string */}
+        <span className="mx-auto block h-[clamp(18px,6vw,40px)] w-px bg-plum-700/50" />
+        <span className="relative block aspect-[4/3] overflow-hidden rounded-md bg-gradient-to-b from-[#f5bfe0] to-[#eaa2cf] shadow-[0_8px_18px_-6px_rgba(168,67,140,0.55)]">
+          <span className="absolute inset-0 bg-[#eba8d3]" style={{ clipPath: "polygon(0 100%, 50% 50%, 100% 100%)" }} />
+          <span className="absolute inset-0 bg-gradient-to-b from-[#f9d3ea] to-[#f3bde0]" style={{ clipPath: "polygon(0 0, 100% 0, 50% 58%)" }} />
+          <span className="absolute top-[58%] left-1/2 -translate-x-1/2 -translate-y-1/2 text-[clamp(10px,3.4vw,20px)]">💌</span>
+        </span>
+      </span>
+    </button>
   );
 }
 
