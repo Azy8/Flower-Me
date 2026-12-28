@@ -104,9 +104,13 @@ export function BearDelivery({ src, def, onAccept }: { src: string | HTMLCanvasE
             </svg>
 
             {/* the real bouquet, hugged in front of the tummy */}
-            <BouquetScene src={src} def={def} still className="pointer-events-none absolute left-1/2 top-[15.8%] h-[74%] -translate-x-1/2">
-              {def.deco && <Decorations items={def.deco} />}
-            </BouquetScene>
+            {/* Positioned by this wrapper, not by BouquetScene's className: BouquetScene is itself
+                "relative", and with both classes iOS Safari ignored the % top (bouquet over the face). */}
+            <div className="pointer-events-none absolute left-1/2 top-[15.8%] aspect-[900/1400] h-[74%] -translate-x-1/2">
+              <BouquetScene src={src} def={def} still className="h-full">
+                {def.deco && <Decorations items={def.deco} />}
+              </BouquetScene>
+            </div>
 
             {/* only the hands cross in front of the bouquet's neck; the rest of the arm stays behind the paper
                 (clipped, so there is no seam where the two layers meet) */}
