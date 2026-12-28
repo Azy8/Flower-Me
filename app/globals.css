@@ -248,12 +248,19 @@
   to { transform: rotate(5deg); }
 }
 .animate-tag-swing { animation: tag-swing 2.4s ease-in-out infinite alternate; }
+/* Decoration stickers pop onto the finished bouquet one after another (transform is set inline, so only scale + fade here). */
+@keyframes deco-in {
+  from { opacity: 0; scale: 0.3; }
+  70% { opacity: 1; scale: 1.12; }
+  to { opacity: 1; scale: 1; }
+}
+.animate-deco-in { animation: deco-in 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) both; }
 .animate-eq { animation: eq 0.8s ease-in-out infinite; }
 /* Photo carousel: hide the scrollbar but keep swiping. */
 .no-scrollbar { scrollbar-width: none; }
 .no-scrollbar::-webkit-scrollbar { display: none; }
 @media (prefers-reduced-motion: reduce) {
-  .animate-float-soft, .animate-pulse-hint, .animate-card-pop, .animate-fade-in, .animate-eq, .animate-envelope-in, .animate-envelope-out, .animate-tag-in, .animate-tag-swing { animation: none; }
+  .animate-float-soft, .animate-pulse-hint, .animate-card-pop, .animate-fade-in, .animate-eq, .animate-envelope-in, .animate-envelope-out, .animate-tag-in, .animate-tag-swing, .animate-deco-in { animation: none; }
 }
 
 /* Lock page scroll while a modal <dialog> (product detail) is open. */

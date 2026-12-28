@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { fmtDate } from "@/lib/format";
 import type { PublicCard } from "@/lib/types";
 import { BouquetScene } from "./BouquetScene";
+import { Decorations } from "./Decorations";
 import FallingPetals from "./FallingPetals";
 import PhotoLightbox from "./PhotoLightbox";
 import { useSegmentAudio, type CardMusic } from "./use-segment-audio";
@@ -66,6 +67,7 @@ export function CardView({ card }: { card: PublicCard }) {
           }`}
         >
           <BouquetScene src={card.bouquet.url} def={card.bouquet.def} onDone={() => setPhase("hang")} className="h-[min(92dvh,150vw)]">
+            {card.bouquet.def.deco && <Decorations items={card.bouquet.def.deco} show={phase !== "intro"} />}
             {phase === "hang" && <HangingCard onOpen={() => setPhase("front")} />}
           </BouquetScene>
         </div>

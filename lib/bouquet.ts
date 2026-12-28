@@ -53,6 +53,27 @@ export type Recipe = {
   fillers: RecipeFiller[];
 };
 
+/** Decoration stickers placed by hand on the bouquet (drawn as SVG, see components/card/Decorations). */
+export const DECO_TYPES = ["bow", "bigbow", "pearls", "pearl", "lace", "heart", "butterfly", "sparkle"] as const;
+export type DecoType = (typeof DECO_TYPES)[number];
+/** t type, x/y centre on the stage, s width (stage units), r rotation (deg), c colour, f mirrored */
+export type Deco = { t: DecoType; x: number; y: number; s: number; r: number; c: string; f?: boolean };
+export const DECO_SIZE: Record<DecoType, number> = { bow: 150, bigbow: 300, pearls: 280, pearl: 80, lace: 420, heart: 100, butterfly: 130, sparkle: 80 };
+export const DECO_LABEL: Record<DecoType, string> = { bow: "🎀 ໂບນ້ອຍ", bigbow: "🎀 ໂບໃຫຍ່", pearls: "📿 ສາຍໄຂ່ມຸກ", pearl: "⚪ ໄຂ່ມຸກ", lace: "〰️ ລູກໄມ້", heart: "💗 ຫົວໃຈ", butterfly: "🦋 ຜີເສື້ອ", sparkle: "✨ ປະກາຍ" };
+export const DECO_COLOR: Record<DecoType, string> = { bow: "#e8a0b4", bigbow: "#d98aa3", pearls: "#fff6ee", pearl: "#fff6ee", lace: "#ffffff", heart: "#f2a7bd", butterfly: "#a9c8f0", sparkle: "#ffe7a8" };
+
+export function tidyDeco(v: unknown): Deco[] {
+  return list(v, 30).map(obj).filter((d) => DECO_TYPES.includes(d.t as DecoType)).map((d) => ({
+    t: d.t as DecoType,
+    x: Math.round(num(d.x, 0, 900, 450)),
+    y: Math.round(num(d.y, 0, 1400, 700)),
+    s: Math.round(num(d.s, 20, 700, 120)),
+    r: Math.round(num(d.r, -180, 180, 0)),
+    c: hex(d.c, "#ffffff"),
+    ...(d.f === true ? { f: true } : {}),
+  }));
+}
+
 /** [name, x, y, w, h, sheetX, sheetY] — a layer on the stage and where it sits in the sprite sheet */
 export type Part = [string, number, number, number, number, number, number];
 /** [id, centreX, centreY, near(0|1), radius] */
@@ -62,7 +83,7 @@ export type Head = [string, number, number, number, number];
  * alpha — 1 when the sheet is a JPEG with its transparency stored as a grey copy under the colours
  *         (browsers that can't make WebP, e.g. iPhone Safari: much smaller than PNG)
  */
-export type BouquetDef = { v: 1; rec: Recipe; heads: Head[]; early: string[]; late: string[]; near: string; order: string[]; parts: Part[]; k?: number; alpha?: 1 };
+export type BouquetDef = { v: 1; rec: Recipe; heads: Head[]; early: string[]; late: string[]; near: string; order: string[]; parts: Part[]; k?: number; alpha?: 1; deco?: Deco[] };
 
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 const num = (v: unknown, a: number, b: number, d: number) => {
@@ -125,6 +146,8 @@ export function readDef(v: unknown): BouquetDef | null {
   if (!parts.every(okPart)) return null;
   const def: BouquetDef = { v: 1, rec: tidyRecipe(o.rec), heads: heads as Head[], early: o.early, late: o.late, near: o.near, order: o.order, parts: parts as Part[], k: num(o.k, 0.3, 1, 1) };
   if (o.alpha === 1) def.alpha = 1;
+  const deco = tidyDeco(o.deco);
+  if (deco.length) def.deco = deco;
   return def;
 }
 
@@ -246,18 +269,9 @@ export function guessRecipe(c: HTMLCanvasElement): Recipe | null {
   const wTop = band.reduce((a, b) => a + b, 0) / band.length / wMax;
   const roundness = clamp((0.8 - wTop) / 0.4, 0, 1) * 0.7 + clamp((atMax - 0.2) / 0.25, 0, 1) * 0.3;
   const round = roundness > 0.66 ? 1 : roundness > 0.33 ? 0.5 : 0;
-  // Decoration bows: ribbon-coloured (or white) bits along the outer sides of the upper part,
-  // where flowers rarely are. Only a guess; the owner can switch them on / off.
+  // Small bows / pearls are placed by hand as decorations (admin), not guessed from the photo.
   const ribbon = zone(0.69, 0.8, 0.3) as C3;
-  let edgeHits = 0, edgeAll = 0;
-  for (const i of on) {
-    const y = (((i / w) | 0) - y0) / bh, x = ((i % w) - x0) / bw;
-    if (y > 0.6 || Math.abs(x - 0.5) < 0.3) continue;
-    edgeAll++;
-    const c = at(i);
-    if (far(c, ribbon) < 38 && !green(c)) edgeHits++;
-  }
-  const bows = edgeAll > 40 && edgeHits / edgeAll > 0.06 ? 8 : 0;
+  const bows = 0;
   const fillers: { type: FillerType; x: number; y: number; color: string }[] = [
     { type: "eucalyptus", x: 0.2, y: 0.1, color: "#7fa08a" },
     { type: "greenery", x: 0.3, y: 0.2, color: "#7fa03a" },

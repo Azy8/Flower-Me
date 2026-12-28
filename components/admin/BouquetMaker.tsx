@@ -2,8 +2,13 @@
 
 import { useEffect, useRef, useState } from "react";
 import { BouquetScene } from "@/components/card/BouquetScene";
+import { Decorations, Sticker } from "@/components/card/Decorations";
 import {
   buildBouquet,
+  DECO_COLOR,
+  DECO_LABEL,
+  DECO_SIZE,
+  DECO_TYPES,
   FILLER_LABEL,
   FILLER_TYPES,
   FLOWER_LABEL,
@@ -13,6 +18,7 @@ import {
   photoCanvas,
   tidyRecipe,
   type BouquetDef,
+  type Deco,
   type FillerType,
   type FlowerType,
   type Recipe,
@@ -65,6 +71,9 @@ export function BouquetMaker({ value, onChange }: { value: FormBouquet | null; o
   const [still, setStill] = useState(false); // show the finished bouquet (after a live update) instead of replaying
   const [updating, setUpdating] = useState(false); // live rebuild running behind the current preview
   const [confirmRemove, setConfirmRemove] = useState(false); // "ເອົາຊໍ່ອອກ" asks first
+  const [deco, setDeco] = useState<Deco[]>([]); // decoration stickers (moved freely, no rebuild needed)
+  const [sel, setSel] = useState<number | null>(null); // selected sticker
+  const [decor, setDecor] = useState(false); // decorating panel open
   const [focus, setFocus] = useState<number | null>(null); // flower row being edited → highlighted on the preview
   const file = useRef<HTMLInputElement>(null);
   const abort = useRef<AbortController | null>(null);
@@ -84,6 +93,8 @@ export function BouquetMaker({ value, onChange }: { value: FormBouquet | null; o
       setPhoto(c.toDataURL("image/jpeg", 0.8));
       setBuilt(null);
       setEditing(false);
+      setDeco([]);
+      setSel(null);
       setMode("photo");
     } catch {
       setError("ເປີດຮູບນີ້ບໍ່ໄດ້ · ໃຊ້ໄດ້ສະເພາະ JPG, PNG, WEBP ບໍ່ເກີນ 20MB");
@@ -127,10 +138,25 @@ export function BouquetMaker({ value, onChange }: { value: FormBouquet | null; o
   // from bouquets that were tried and then replaced).
   const use = () => {
     if (!built) return;
-    onChange(typeof built.sheet === "string" ? { url: built.sheet, def: built.def } : { url: "", def: built.def, pending: keep(built.sheet) });
+    const def: BouquetDef = { ...built.def, deco: deco.length ? deco : undefined };
+    onChange(typeof built.sheet === "string" ? { url: built.sheet, def } : { url: "", def, pending: keep(built.sheet) });
     setMode("view");
     setPhoto(null);
     setBuilt(null);
+  };
+
+  /** Saved bouquet → preview screen, with the colour editor or the decorations panel open. */
+  const open = (decorate: boolean) => {
+    if (!value) return;
+    setRec(value.def.rec);
+    setBuilt({ sheet: (value.pending && pendingSheets.get(value.pending)) || value.url, def: value.def });
+    setDeco(value.def.deco ?? []);
+    setSel(null);
+    setStill(true);
+    setEditing(!decorate);
+    setDecor(decorate);
+    setPhoto(null);
+    setMode("preview");
   };
 
   const cancel = () => {
@@ -167,11 +193,14 @@ export function BouquetMaker({ value, onChange }: { value: FormBouquet | null; o
       {mode === "view" && (
         value ? (
           <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
-            <BouquetScene key={value.url || "pending"} src={(value.pending && pendingSheets.get(value.pending)) || value.url} def={value.def} play={play} still={play === 0} className={`mx-auto h-64 shrink-0 ${stageBg}`} />
+            <BouquetScene key={value.url || "pending"} src={(value.pending && pendingSheets.get(value.pending)) || value.url} def={value.def} play={play} still={play === 0} className={`mx-auto h-64 shrink-0 ${stageBg}`}>
+              <Decorations items={value.def.deco ?? []} />
+            </BouquetScene>
             <div className="flex flex-1 flex-col gap-2">
               {value.pending && <p className="hint font-semibold text-adm">ຍັງບໍ່ໄດ້ບັນທຶກ · ຊໍ່ຈະຖືກອັບໂຫຼດຕອນກົດບັນທຶກກາດ</p>}
               <button type="button" onClick={() => setPlay((p) => p + 1)} className="btn-outline rounded-xl">▶ ເບິ່ງແອນິເມຊັນ</button>
-              <button type="button" onClick={() => { setRec(value.def.rec); setBuilt({ sheet: (value.pending && pendingSheets.get(value.pending)) || value.url, def: value.def }); setStill(true); setEditing(true); setPhoto(null); setMode("preview"); }} className="btn-outline rounded-xl">ປັບສີ / ຊະນິດດອກ</button>
+              <button type="button" onClick={() => open(false)} className="btn-outline rounded-xl">ປັບສີ / ຊະນິດດອກ</button>
+              <button type="button" onClick={() => open(true)} className="btn-outline rounded-xl">✨ ຂອງຕົກແຕ່ງ</button>
               <button type="button" onClick={() => file.current?.click()} className="btn-outline rounded-xl">ສ້າງຈາກຮູບໃໝ່</button>
               {confirmRemove ? (
                 <div role="alertdialog" aria-label="ຢືນຢັນເອົາຊໍ່ອອກ" className="rounded-[14px] border-2 border-[#B42318] bg-[#FEECEA] p-3">
@@ -224,9 +253,16 @@ export function BouquetMaker({ value, onChange }: { value: FormBouquet | null; o
         <div className="flex flex-col gap-3">
           <p className="text-sm font-semibold">ຕົວຢ່າງ · ລູກຄ້າຈະເຫັນແບບນີ້ຕອນເປີດກາດ</p>
           {/* While editing, the preview sticks to the top so changes can be seen next to the list. */}
-          <div className={editing ? "sticky top-16 z-10 -mx-1 rounded-2xl bg-adm-soft/90 p-1 backdrop-blur" : ""}>
-            <BouquetScene src={built.sheet} def={built.def} play={play} still={still} className={`mx-auto ${editing ? "h-[min(42vh,420px)]" : "h-[min(62vh,520px)]"} ${stageBg}`}>
-              {editing && <FlowerNumbers def={built.def} focus={focus} />}
+          <div className={editing || decor ? "sticky top-16 z-10 -mx-1 rounded-2xl bg-adm-soft/90 p-1 backdrop-blur" : ""}>
+            <BouquetScene src={built.sheet} def={built.def} play={play} still={still} className={`mx-auto ${editing || decor ? "h-[min(42vh,420px)]" : "h-[min(62vh,520px)]"} ${stageBg}`}>
+              {editing && !decor && <FlowerNumbers def={built.def} focus={focus} />}
+              <Decorations
+                items={deco}
+                editable={decor}
+                selected={sel}
+                onSelect={setSel}
+                onMove={(i, x, y) => setDeco((d) => d.map((it, j) => (j === i ? { ...it, x, y } : it)))}
+              />
               {updating && (
                 <span role="status" className="absolute inset-x-0 bottom-2 mx-auto w-max rounded-full bg-white/90 px-3 py-1 text-xs font-semibold text-adm shadow">
                   ກຳລັງອັບເດດຕົວຢ່າງ… {Math.round(progress * 100)}%
@@ -237,9 +273,11 @@ export function BouquetMaker({ value, onChange }: { value: FormBouquet | null; o
           <div className="flex flex-wrap gap-2">
             <button type="button" onClick={() => { setStill(false); setPlay((p) => p + 1); }} className="btn-outline flex-1 rounded-xl">▶ ເບິ່ງອີກຄັ້ງ</button>
             <button type="button" onClick={reshuffle} className="btn-outline flex-1 rounded-xl">🔀 ຈັດໃໝ່</button>
-            <button type="button" onClick={() => setEditing((v) => !v)} className="btn-outline flex-1 rounded-xl">ປັບສີ / ຊະນິດ</button>
+            <button type="button" onClick={() => { setEditing((v) => !v); setDecor(false); }} className={`btn-outline flex-1 rounded-xl ${editing && !decor ? "bg-adm-soft" : ""}`}>ປັບສີ / ຊະນິດ</button>
+            <button type="button" onClick={() => { setDecor((v) => !v); setEditing(false); }} className={`btn-outline flex-1 rounded-xl ${decor ? "bg-adm-soft" : ""}`}>✨ ຂອງຕົກແຕ່ງ</button>
           </div>
-          {editing && (
+          {decor && <DecoPanel deco={deco} onChange={setDeco} sel={sel} onSelect={setSel} />}
+          {editing && !decor && (
             <>
               <p className="hint">ແກ້ແລ້ວ ຕົວຢ່າງຈະອັບເດດເອງໃນບໍ່ເທົ່າໃດວິນາທີ · ເລກໃນລາຍການ = ເລກເທິງດອກໃນຮູບ</p>
               <RecipeEditor rec={rec} onChange={edit} focus={focus} onFocus={setFocus} />
@@ -258,10 +296,61 @@ export function BouquetMaker({ value, onChange }: { value: FormBouquet | null; o
   );
 }
 
-const BOW_COUNTS: [number, string][] = [[0, "ບໍ່ມີໂບ"], [4, "🎀 4"], [8, "🎀 8"], [12, "🎀 12"]];
 const SHAPES: [number, string][] = [[0, "🔺 ແຫຼມສູງ"], [0.5, "ກາງ"], [1, "⚪ ກົມ"]];
 
 /** Shape, paper / ribbon / leaf colours, each flower's colour + type, and which fillers to add. */
+/**
+ * Decorations: add stickers from the palette, drag them on the preview, then size / turn / recolour
+ * the selected one here. No rebuild needed, changes show at once.
+ */
+function DecoPanel({ deco, onChange, sel, onSelect }: { deco: Deco[]; onChange: (d: Deco[]) => void; sel: number | null; onSelect: (i: number | null) => void }) {
+  const cur = sel != null ? deco[sel] : undefined;
+  const patch = (p: Partial<Deco>) => sel != null && onChange(deco.map((d, i) => (i === sel ? { ...d, ...p } : d)));
+  const add = (t: Deco["t"]) => {
+    if (deco.length >= 30) return;
+    const n = deco.length;
+    onChange([...deco, { t, x: 450 + ((n * 47) % 160) - 80, y: 620 + ((n * 61) % 140) - 70, s: DECO_SIZE[t], r: 0, c: DECO_COLOR[t] }]);
+    onSelect(n);
+  };
+  return (
+    <div className="flex flex-col gap-3 rounded-xl bg-white p-3 ring-1 ring-adm-line">
+      <p className="hint">ກົດເພື່ອເພີ່ມ ແລ້ວລາກວາງເທິງຮູບຕົວຢ່າງ · ກົດທີ່ຂອງຕົກແຕ່ງເພື່ອເລືອກ ແລ້ວປັບຂະໜາດ / ໝຸນ / ສີ ຂ້າງລຸ່ມ</p>
+      <div className="grid grid-cols-4 gap-1.5">
+        {DECO_TYPES.map((t) => (
+          <button key={t} type="button" onClick={() => add(t)} className="flex flex-col items-center gap-0.5 rounded-lg p-1.5 text-[10px] font-semibold text-adm-ink ring-1 ring-adm-line">
+            <span className="size-8"><Sticker type={t} color={DECO_COLOR[t] === "#ffffff" || DECO_COLOR[t] === "#fff6ee" ? "#d9c7cf" : DECO_COLOR[t]} /></span>
+            {DECO_LABEL[t].replace(/^\S+\s/, "")}
+          </button>
+        ))}
+      </div>
+      {cur ? (
+        <div className="flex flex-col gap-2 rounded-lg bg-adm-soft/50 p-2.5">
+          <span className="text-xs font-bold">ທີ່ເລືອກ: {DECO_LABEL[cur.t]}</span>
+          <label className="flex items-center gap-2 text-xs">
+            <span className="w-12 shrink-0">ຂະໜາດ</span>
+            <input type="range" min={30} max={700} value={cur.s} onChange={(e) => patch({ s: Number(e.target.value) })} className="flex-1 accent-[var(--a)]" />
+          </label>
+          <label className="flex items-center gap-2 text-xs">
+            <span className="w-12 shrink-0">ໝຸນ</span>
+            <input type="range" min={-180} max={180} value={cur.r} onChange={(e) => patch({ r: Number(e.target.value) })} className="flex-1 accent-[var(--a)]" />
+          </label>
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="flex items-center gap-1.5 text-xs">
+              <input type="color" aria-label="ສີ" value={cur.c} onChange={(e) => patch({ c: e.target.value })} className="size-8 cursor-pointer rounded-lg border border-adm-line bg-white p-0.5" />
+              ສີ
+            </label>
+            <button type="button" onClick={() => patch({ f: !cur.f })} className="rounded-full bg-white px-3 py-1.5 text-xs font-semibold ring-1 ring-adm-line">↔ ກັບດ້ານ</button>
+            <button type="button" disabled={deco.length >= 30} onClick={() => { onChange([...deco, { ...cur, x: Math.min(900, cur.x + 40), y: Math.min(1400, cur.y + 40) }]); onSelect(deco.length); }} className="rounded-full bg-white px-3 py-1.5 text-xs font-semibold ring-1 ring-adm-line">⧉ ສຳເນົາ</button>
+            <button type="button" onClick={() => { onChange(deco.filter((_, i) => i !== sel)); onSelect(null); }} className="rounded-full bg-white px-3 py-1.5 text-xs font-semibold text-[#B42318] ring-1 ring-[#F3B8B2]">✕ ລຶບ</button>
+          </div>
+        </div>
+      ) : (
+        deco.length > 0 && <p className="hint">ມີ {deco.length} ອັນ · ກົດທີ່ອັນໃດອັນໜຶ່ງໃນຮູບເພື່ອປັບ</p>
+      )}
+    </div>
+  );
+}
+
 /**
  * Flower numbers on the preview (same numbers as the list), kept off the flowers themselves:
  * a small badge sits on each flower's upper-left edge; the flower being edited gets a ring around
@@ -376,25 +465,6 @@ function RecipeEditor({ rec, onChange, focus, onFocus }: { rec: Recipe; onChange
         </div>
       </div>
 
-      <div className="flex flex-col gap-1.5">
-        <span className="label">ໂບນ້ອຍຮອບຊໍ່ / ອັນຕົກແຕ່ງ</span>
-        <div className="flex flex-wrap items-center gap-1.5">
-          {BOW_COUNTS.map(([n, label]) => (
-            <button key={n} type="button" aria-pressed={rec.bows === n} onClick={() => set({ bows: n })} className={`rounded-full px-3 py-1.5 text-xs font-semibold ring-1 ${rec.bows === n ? "bg-adm text-white ring-adm" : "bg-white text-adm-ink ring-adm-line"}`}>
-              {label}
-            </button>
-          ))}
-          {rec.bows > 0 && (
-            <label className="flex items-center gap-1.5 text-xs">
-              <input type="color" aria-label="ສີໂບນ້ອຍ" value={rec.bowColor} onChange={(e) => set({ bowColor: e.target.value })} className="size-8 cursor-pointer rounded-lg border border-adm-line bg-white p-0.5" />
-              ສີໂບ (ສະຫຼັບກັບສີຂາວ)
-            </label>
-          )}
-        </div>
-        <button type="button" aria-pressed={rec.pearls} onClick={() => set({ pearls: !rec.pearls })} className={`self-start rounded-full px-3 py-1.5 text-xs font-semibold ring-1 ${rec.pearls ? "bg-adm text-white ring-adm" : "bg-white text-adm-ink ring-adm-line"}`}>
-          ⚪ ໄຂ່ມຸກ
-        </button>
-      </div>
     </div>
   );
 }
