@@ -12,8 +12,8 @@ const INK = "#3a241c";
 const LINE = "#7a4e33"; // soft outline: keeps the arms readable over the tummy and the paper
 const OUT = { stroke: LINE, strokeWidth: 2.5 } as const;
 // Arms: from the shoulders (behind the bouquet) down the sides, round elbow, hands meeting at the bow.
-const ARM_L = "M52 148 C32 166 26 196 36 212 Q50 226 82 220";
-const ARM_R = "M148 148 C168 166 174 196 164 212 Q150 226 118 220";
+const ARM_L = "M54 124 C30 144 24 190 36 210 Q50 226 82 220";
+const ARM_R = "M146 124 C170 144 176 190 164 210 Q150 226 118 220";
 
 // run  = dashes in from the left, straight past the middle and off the other side
 // walk = waddles back in from the right to the middle (looking back over at it)
@@ -75,7 +75,7 @@ export function BearDelivery({ src, def, onAccept }: { src: string | HTMLCanvasE
                 <ellipse cx="123" cy="262" rx="18" ry="11" fill={FUR_DARK} {...OUT} />
                 <ellipse cx="123" cy="264" rx="9" ry="5.5" fill={FUR_LIGHT} />
               </g>
-              <ellipse cx="100" cy="178" rx="54" ry="50" fill={FUR} {...OUT} />
+              <ellipse cx="100" cy="170" rx="57" ry="58" fill={FUR} {...OUT} />
               {[ARM_L, ARM_R].map((d) => <Arm key={d} d={d} />)}
               <circle cx="58" cy="34" r="17" fill={FUR} {...OUT} />
               <circle cx="142" cy="34" r="17" fill={FUR} {...OUT} />
