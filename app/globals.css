@@ -258,11 +258,11 @@
 .animate-eq { animation: eq 0.8s ease-in-out infinite; }
 /* Card intro "bear": runs in from the left (bobbing, legs swinging), overshoots and waddles back, sways while offering the
    bouquet, steps back on "ຮັບ"; the big bouquet then grows up from where the bear held it. */
-@keyframes bear-run-in { from { transform: translateX(-120vw); } to { transform: translateX(min(16vw, 80px)); } }
-.animate-bear-run-in { animation: bear-run-in 2.3s cubic-bezier(0.3, 0.6, 0.4, 1) both; }
+@keyframes bear-run-in { from { transform: translateX(-120vw); } to { transform: translateX(min(32vw, 160px)); } }
+.animate-bear-run-in { animation: bear-run-in 2.5s cubic-bezier(0.3, 0.6, 0.4, 1) both; }
 /* overshot: a short cheeky pause, then waddles back to the middle */
-@keyframes bear-walk-back { 0%, 22% { transform: translateX(min(16vw, 80px)); } to { transform: translateX(0); } }
-.animate-bear-walk-back { animation: bear-walk-back 2s ease-in-out both; }
+@keyframes bear-walk-back { 0%, 22% { transform: translateX(min(32vw, 160px)); } to { transform: translateX(0); } }
+.animate-bear-walk-back { animation: bear-walk-back 2.6s ease-in-out both; }
 @keyframes bear-waddle { 0%, 100% { transform: rotate(-4deg); } 50% { transform: translateY(-2%) rotate(4deg); } }
 .animate-bear-waddle { animation: bear-waddle 0.6s ease-in-out infinite; transform-origin: 50% 100%; }
 @keyframes bear-bob { 0%, 100% { transform: translateY(0) rotate(-1.5deg); } 50% { transform: translateY(-3%) rotate(1.5deg); } }

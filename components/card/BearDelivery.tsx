@@ -55,21 +55,24 @@ export function BearDelivery({ src, def, onAccept }: { src: string | HTMLCanvasE
         }}
       >
         <div className={body}>
-          <div role="img" aria-label="ໝີນ້ອຍອຸ້ມຊໍ່ດອກໄມ້ມາສົ່ງ" className="relative aspect-[200/322] w-[min(64vw,290px)]">
+          <div role="img" aria-label="ໝີນ້ອຍອຸ້ມຊໍ່ດອກໄມ້ມາສົ່ງ" className="relative aspect-[200/300] w-[min(62vw,280px)]">
             {/* chibi bear behind the bouquet: big round head, round tummy, legs showing below */}
-            <svg viewBox="0 0 200 322" className="pointer-events-none absolute inset-0 size-full" aria-hidden>
-              <ellipse cx="100" cy="313" rx="46" ry="5" fill="#6b4a63" opacity=".15" />
+            <svg viewBox="0 0 200 300" className="pointer-events-none absolute inset-0 size-full" aria-hidden>
+              <ellipse cx="100" cy="292" rx="46" ry="5" fill="#6b4a63" opacity=".15" />
               <g className={leg}>
-                <rect x="64" y="236" width="28" height="62" rx="14" fill={FUR} />
-                <ellipse cx="77" cy="300" rx="18" ry="11" fill={FUR_DARK} />
-                <ellipse cx="77" cy="302" rx="9" ry="5.5" fill={FUR_LIGHT} />
+                <rect x="64" y="236" width="28" height="42" rx="14" fill={FUR} />
+                <ellipse cx="77" cy="280" rx="18" ry="11" fill={FUR_DARK} />
+                <ellipse cx="77" cy="282" rx="9" ry="5.5" fill={FUR_LIGHT} />
               </g>
               <g className={`${leg} animate-bear-leg-alt`}>
-                <rect x="108" y="236" width="28" height="62" rx="14" fill={FUR} />
-                <ellipse cx="123" cy="300" rx="18" ry="11" fill={FUR_DARK} />
-                <ellipse cx="123" cy="302" rx="9" ry="5.5" fill={FUR_LIGHT} />
+                <rect x="108" y="236" width="28" height="42" rx="14" fill={FUR} />
+                <ellipse cx="123" cy="280" rx="18" ry="11" fill={FUR_DARK} />
+                <ellipse cx="123" cy="282" rx="9" ry="5.5" fill={FUR_LIGHT} />
               </g>
               <ellipse cx="100" cy="190" rx="54" ry="60" fill={FUR} />
+              {/* upper arms stay behind the bouquet, so they never cover the flowers */}
+              <path d="M56 148 C36 164 30 188 36 208" fill="none" stroke={FUR} strokeWidth="15" strokeLinecap="round" />
+              <path d="M144 148 C164 164 170 188 164 208" fill="none" stroke={FUR} strokeWidth="15" strokeLinecap="round" />
               <circle cx="58" cy="34" r="17" fill={FUR} />
               <circle cx="142" cy="34" r="17" fill={FUR} />
               <circle cx="58" cy="34" r="9" fill="#e7a9a0" />
@@ -97,16 +100,16 @@ export function BearDelivery({ src, def, onAccept }: { src: string | HTMLCanvasE
             </svg>
 
             {/* the real bouquet, hugged in front of the tummy */}
-            <BouquetScene src={src} def={def} still className="pointer-events-none absolute left-1/2 top-[14%] h-[72.7%] -translate-x-1/2">
+            <BouquetScene src={src} def={def} still className="pointer-events-none absolute left-1/2 top-[15%] h-[78%] -translate-x-1/2">
               {def.deco && <Decorations items={def.deco} />}
             </BouquetScene>
 
-            {/* arms wrapped around the front of the bouquet, paws meeting just above the bow */}
-            <svg viewBox="0 0 200 322" className="pointer-events-none absolute inset-0 size-full" aria-hidden>
-              <path d="M50 150 C24 178 30 222 80 232" fill="none" stroke={FUR} strokeWidth="17" strokeLinecap="round" />
-              <path d="M150 150 C176 178 170 222 120 232" fill="none" stroke={FUR} strokeWidth="17" strokeLinecap="round" />
-              <ellipse cx="85" cy="232" rx="11" ry="10" fill={FUR_DARK} />
-              <ellipse cx="115" cy="232" rx="11" ry="10" fill={FUR_DARK} />
+            {/* forearms wrapped around the front of the bouquet (below the flowers), paws meeting just above the bow */}
+            <svg viewBox="0 0 200 300" className="pointer-events-none absolute inset-0 size-full" aria-hidden>
+              <path d="M36 208 C40 228 60 236 82 236" fill="none" stroke={FUR} strokeWidth="15" strokeLinecap="round" />
+              <path d="M164 208 C160 228 140 236 118 236" fill="none" stroke={FUR} strokeWidth="15" strokeLinecap="round" />
+              <ellipse cx="86" cy="236" rx="10" ry="9" fill={FUR_DARK} />
+              <ellipse cx="114" cy="236" rx="10" ry="9" fill={FUR_DARK} />
             </svg>
           </div>
         </div>
