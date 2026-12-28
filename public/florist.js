@@ -78,20 +78,23 @@
   };
 
 
-  // Wrapping shape. RND (recipe.round, 0..1): 0 = tall pointed cone (paper rises to points at the back),
-  // 1 = round bouquet (wide bowl that stops widening, low even paper edge, flowers form a dome).
-  let RND = 0;
-  // (the tall pointed cone of the original prototype is no longer offered)
-  // RND 0 = "middle": wide fan with a tall, rounded back paper standing above the flowers;
-  // RND 1 = round collar around a low dome of flowers.
-  const RIM = a => mix(.78 + 1.6 * ss(.3, 2.3, abs(a)), .8 + .9 * ss(.35, 1.6, abs(a)), RND);
-  const RAD = y => y < 0 ? .19 + .27 * ss(0, .8, -y) + .04 * -y : mix(.19 + .95 * (1 - exp(-1.6 * y)), .19 + .82 * (1 - exp(-2.2 * y)), RND);
+  // Wrapping shape (recipe.shape), as weights of three profiles:
+  //   mid   = half pointed cone + half round (the usual bouquet; the full cone is no longer offered)
+  //   tall  = wide fan whose rounded back paper stands above a compact bed of flowers
+  //   round = round collar around a low dome of flowers
+  // RND = how "round" the paper is (softer ruffles, lower edge). PS = extra width so the flowers fit.
+  let WC = .5, WR = .5, WT = 0, RND = .5, PS = 1;
+  const W = (c, r, t) => WC * c + WR * r + WT * t;
+  const RIM = a => W(.46 + 1.78 * ss(.10, 1.7, abs(a)), .8 + .9 * ss(.35, 1.6, abs(a)), .78 + 1.6 * ss(.3, 2.3, abs(a)));
+  const RAD0 = y => y < 0 ? .19 + .27 * ss(0, .8, -y) + .04 * -y : W(.19 + .475 * y ** .95, .19 + .82 * (1 - exp(-2.2 * y)), .19 + .95 * (1 - exp(-1.6 * y)));
+  const RAD = y => y < 0 ? RAD0(y) : .19 + (RAD0(y) - .19) * PS;
   const frame = A => { const X = norm(cross([0, .1, 1], A)); return [X, cross(X, A)]; };
 
   // ---------- สูตรช่อ -> ชิ้นส่วน ----------
   function build(rec) {
     pieces = []; dots = [];
-    RND = c01((max(.5, +rec.round || 0) - .5) * 2); // recipe 0 (old cone) and 0.5 → middle, 1 → round
+    const shape = rec.shape === 'tall' || rec.shape === 'round' ? rec.shape : 'mid';
+    WC = shape === 'mid' ? .5 : 0; WR = shape === 'mid' ? .5 : shape === 'round' ? 1 : 0; WT = shape === 'tall' ? 1 : 0; RND = WR; PS = 1;
     const r = rngOf(rec.seed || 23), S = (a, b) => a + (b - a) * r(), tone = (a, b, k) => mx3(a, b, c01(k));
     const W1 = [1, 1, 1], C = { leaf: tone(rgb(rec.leaf), [0, 0, 0], .45), stem: tone(rgb(rec.leaf), [.6, .75, .2], .30), pale: rgb('#fbe6c6'), white: rgb('#fff6f1'), gold: rgb('#e8b04e'), sage: tone(rgb(rec.leaf), [.75, .85, .75], .5) };
     const paperC = rgb(rec.paper), paper2 = rgb(rec.paper2), rib = rgb(rec.ribbon); C.rose = tone(rib, [0, 0, 0], .12); C.blush = tone(rib, W1, .26);
@@ -172,7 +175,7 @@
 
     // ตำแหน่งในรูป -> ตำแหน่งในช่อ แล้วดันดอกที่ซ้อนกันออกจากกัน
     // round bouquets: flowers sit lower and closer together, as a dome just above the paper edge
-    const low = y => mix(1.1 + (y - .86) * .52, 1.14 + (y - .86) * .42, RND), TOP = mix(1.98, 1.78, RND), MID = mix(1.45, 1.36, RND);
+    const low = y => W(y, 1.14 + (y - .86) * .42, 1.1 + (y - .86) * .52), TOP = W(2.45, 1.78, 1.98), MID = W(1.62, 1.36, 1.45);
     const fl = rec.flowers.map((f, i) => { const y = low(min(2.42, max(.86, 2.62 - 3.45 * f.y))); return { ...f, id: 'f' + i, x: (f.x - .5) * 2.2, y, R: min(.46, max(.19, f.size * 1.16)) }; });
     const room = fl.reduce((a, f) => a + PI * f.R * f.R, 0), k = min(1.35, max(.72, sqrt(2.9 / room))); for (const f of fl) f.R = min(.46, max(.17, f.R * k));
     // กันล้น: ทั้งดอก (รวมขอบกลีบ) ต้องอยู่ในแนวปากกระดาษที่ความสูงนั้น
@@ -190,18 +193,20 @@
       if (f.type === 'hydrangea') hydra(f.id, c, ax, f.R, base, tone(base, heart, .5)); else ({ rose, peony: open, pompom, daisy, lily, tulip }[f.type] || rose)(f.id, c, ax, f.R, inn, base, lip, heart);
       heads.push({ id: f.id, c, R: f.R });
     }
+    // Make the paper wide enough for these flowers: no petal may poke through the wrapping.
+    for (const h of heads) { const y = max(.1, h.c[1] - h.R * .35), below = h.c[1] - h.R * .8 < RIM(Math.atan2(h.c[0], h.c[2])), need = (Math.hypot(h.c[0], h.c[2] * (below ? 1 : .55)) + h.R * .9 - .19) / max(.05, RAD0(y) - .19); PS = max(PS, min(1.35, need)); /* depth only counts for flowers that reach below the paper edge in front of them */ }
     // ใบไม้รอบช่อ
     const spots = [[-.52, 1.6, .1, -.8, .8], [.52, 1.6, .1, .8, .8], [-.2, 2.1, 0, -.4, 1], [.2, 2.1, 0, .4, 1], [-.36, 1.2, .4, -.5, .9], [.36, 1.2, .4, .5, .9], [0, 2.2, -.05, .05, 1], [-.45, 1.9, 0, -.75, .8], [.45, 1.9, 0, .75, .8]];
-    spots.forEach((s, i) => leafAt('g' + (s[0] < -.1 ? 0 : s[0] > .1 ? 1 : 2), [s[0], low(s[1]), s[2]], [s[3] + S(-.12, .12), s[4], .22], (i === 4 || i === 5 ? .34 : 1) * S(.62, .80) * (.6 - .1 * RND), (i === 4 || i === 5 ? .75 : 1) * S(.11, .15), [0, .35, 1], C.leaf, C.stem));
+    spots.forEach((s, i) => leafAt('g' + (s[0] < -.1 ? 0 : s[0] > .1 ? 1 : 2), [s[0], low(s[1]), s[2]], [s[3] + S(-.12, .12), s[4], .22], (i === 4 || i === 5 ? .34 : 1) * S(.62, .80) * W(1, .5, .6), (i === 4 || i === 5 ? .75 : 1) * S(.11, .15), [0, .35, 1], C.leaf, C.stem));
 for (const q of [-1, 1]) if (!heads.some(h => Math.hypot(h.c[0] - q * .3, h.c[1] - .76) < h.R * 1.05)) leafAt('n0', [q * .13, .80, .68], [q * .58, -.13, .75], .44, .12, [0, 1, .5], C.leaf, C.stem);
     const has = t => rec.fillers.some(f => f.type === t);
-    if (has('eucalyptus') || rec.fillers.length < 2) { euca('g3', [0, .1, 0], [-.92, mix(2.08, 1.8, RND), .05], [-.12, .1, 0], 10, .24); euca('g4', [0, .1, 0], [.94, mix(2.04, 1.76, RND), .05], [.14, .1, 0], 10, .24); }
+    if (has('eucalyptus') || rec.fillers.length < 2) { euca('g3', [0, .1, 0], [-.92, W(2.36, 1.8, 2.08), .05], [-.12, .1, 0], 10, .24); euca('g4', [0, .1, 0], [.94, W(2.32, 1.76, 2.04), .05], [.14, .1, 0], 10, .24); }
     // ดอกแซม: วางในช่องว่างใกล้ตำแหน่งในรูป
     const late = new Set(), early = new Set(['g0', 'g1', 'g2', 'g3', 'g4']);
     rec.fillers.forEach((f, i) => {
       let x = (f.x - .5) * 2.2, y = low(min(2.6, max(.85, 2.62 - 3.45 * f.y))); /* same height mapping as the flowers */ const ca = rgb(f.color), cb = tone(ca, W1, .4), g = 'e' + i;
       if (f.type === 'eucalyptus') return;
-      if (f.type === 'lavender') { early.add(g); const n = 2; for (let q = 0; q < n; q++) lav(g, [0, .1, 0], [x + (q - .5) * .28, mix(2.15, 1.95, RND) + S(0, .2) * (1 - .6 * RND), 0], [x * .15, .1, 0], tone(ca, [0, 0, 0], .3), cb); return; }
+      if (f.type === 'lavender') { early.add(g); const n = 2; for (let q = 0; q < n; q++) lav(g, [0, .1, 0], [x + (q - .5) * .28, W(2.66, 1.95, 2.15) + S(0, .3) * W(1, .4, .67), 0], [x * .15, .1, 0], tone(ca, [0, 0, 0], .3), cb); return; }
       for (let t = 0; t < 40; t++) for (const h of heads) { const dx = x - h.c[0], dy = y - h.c[1], d = Math.hypot(dx, dy) || .01; if (d < h.R * 1.02) { x += dx / d * .02; y += dy / d * .02; } }
       y = min(y, TOP - .05); // pushed out of the way by flowers, but never floating above the bouquet
       const lim = max(.05, RAD(y - .12) - .20); x = min(lim, max(-lim, x)); const z = max(.1, mix(.78, .12, c01((y - .85) / 1.6)) * (1 - .38 * x * x)) + .04;
