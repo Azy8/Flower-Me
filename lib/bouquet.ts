@@ -40,6 +40,11 @@ export type Recipe = {
   seed: number;
   /** wrapping shape: 0 = tall pointed cone, 0.5 = in between, 1 = round bowl with a dome of flowers */
   round: number;
+  /** small decoration bows around the bouquet (0–12) and their colour (alternating with white) */
+  bows: number;
+  bowColor: string;
+  /** pearls scattered over the flowers */
+  pearls: boolean;
   paper: string;
   paper2: string;
   ribbon: string;
@@ -75,6 +80,9 @@ export function tidyRecipe(v: unknown): Recipe {
   return {
     seed: Math.floor(num(o.seed, 1, 99999, 1 + Math.floor(Math.random() * 9999))),
     round: num(o.round, 0, 1, 0),
+    bows: Math.round(num(o.bows, 0, 12, 0)),
+    bowColor: hex(o.bowColor, hex(o.ribbon, "#e88aa2")),
+    pearls: o.pearls === true,
     paper: hex(o.paper, "#e6d2b8"),
     paper2: hex(o.paper2, "#d9a9b4"),
     ribbon: hex(o.ribbon, "#e88aa2"),
@@ -238,6 +246,18 @@ export function guessRecipe(c: HTMLCanvasElement): Recipe | null {
   const wTop = band.reduce((a, b) => a + b, 0) / band.length / wMax;
   const roundness = clamp((0.8 - wTop) / 0.4, 0, 1) * 0.7 + clamp((atMax - 0.2) / 0.25, 0, 1) * 0.3;
   const round = roundness > 0.66 ? 1 : roundness > 0.33 ? 0.5 : 0;
+  // Decoration bows: ribbon-coloured (or white) bits along the outer sides of the upper part,
+  // where flowers rarely are. Only a guess; the owner can switch them on / off.
+  const ribbon = zone(0.69, 0.8, 0.3) as C3;
+  let edgeHits = 0, edgeAll = 0;
+  for (const i of on) {
+    const y = (((i / w) | 0) - y0) / bh, x = ((i % w) - x0) / bw;
+    if (y > 0.6 || Math.abs(x - 0.5) < 0.3) continue;
+    edgeAll++;
+    const c = at(i);
+    if (far(c, ribbon) < 38 && !green(c)) edgeHits++;
+  }
+  const bows = edgeAll > 40 && edgeHits / edgeAll > 0.06 ? 8 : 0;
   const fillers: { type: FillerType; x: number; y: number; color: string }[] = [
     { type: "eucalyptus", x: 0.2, y: 0.1, color: "#7fa08a" },
     { type: "greenery", x: 0.3, y: 0.2, color: "#7fa03a" },
@@ -255,8 +275,10 @@ export function guessRecipe(c: HTMLCanvasElement): Recipe | null {
   return tidyRecipe({
     paper: H(zone(0.6, 0.68, 0.14)),
     paper2: H(zone(0.45, 0.6, 0.5)),
-    ribbon: H(zone(0.69, 0.8, 0.3)),
+    ribbon: H(ribbon),
     round,
+    bows,
+    bowColor: H(ribbon),
     leaf: greens.length > 30 ? H(med(greens)) : "#4c8a3f",
     fillers,
     flowers: main.length ? main : flowers,
@@ -271,7 +293,7 @@ type Arranged = { layers: Layer[]; order: string[]; early: string[]; late: strin
 /** Model the bouquet in a worker (keeps the page responsive). progress: 0..1 */
 export function buildBouquet(rec: Recipe, progress: (p: number) => void, signal?: AbortSignal): Promise<{ sheet: HTMLCanvasElement; def: BouquetDef }> {
   return new Promise((ok, no) => {
-    const w = new Worker("/florist.js?v=4") // bump when florist.js changes (bypasses the browser cache);
+    const w = new Worker("/florist.js?v=5") // bump when florist.js changes (bypasses the browser cache);
     const stop = () => { w.terminate(); no(new DOMException("aborted", "AbortError")); };
     signal?.addEventListener("abort", stop, { once: true });
     w.onmessage = ({ data: m }: MessageEvent<{ p?: number; o?: Arranged; err?: string }>) => {

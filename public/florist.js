@@ -205,6 +205,38 @@ for (const q of [-1, 1]) if (!heads.some(h => Math.hypot(h.c[0] - q * .3, h.c[1]
       if (f.type === 'greenery') { const G = z > .55 ? 'l' + i : g; (z > .55 ? late : early).add(G); for (let q = 0; q < 420; q++) { const a = S(0, TAU), b = sqrt(r()), h = S(-.14, .17); dot(G, [x + cos(a) * b * .19 * (1 - abs(h)), y + h, z - .05 + sin(a) * b * .12], S(.008, .019), tone(tone(ca, [0, 0, 0], .6), ca, r() * 1.2)); } return; }
       late.add('l' + i); const tiny = f.type === 'tiny'; for (let q = 0; q < (tiny ? 34 : 15); q++) dot('l' + i, [x + S(-.13, .13), y + S(-.12, .12), z + S(-.03, .06)], tiny ? S(.013, .024) : S(.024, .042), tone(ca, cb, r()));
     });
+    // Small decoration bows (recipe.bows, 0..12): half tied on the paper edge, half tucked between
+    // flowers, alternating recipe.bowColor and white. Each is its own layer, so they pop in last.
+    const nb = min(12, max(0, floor(+rec.bows || 0)));
+    if (nb) {
+      const bc = rgb(/^#[0-9a-f]{6}$/i.test(rec.bowColor) ? rec.bowColor : rec.ribbon);
+      const miniBow = (g, c, N, sc, col, tilt) => {
+        const Y0 = [sin(tilt), cos(tilt), 0], X = norm(cross(Y0, N)), Y = cross(N, X);
+        const at = l => [0, 1, 2].map(i => c[i] + (X[i] * l[0] + Y[i] * l[1] + N[i] * l[2]) * sc);
+        const dk = tone(col, [0, 0, 0], .14), lt = tone(col, W1, .28), sh = (u, s) => tone(dk, lt, .40 + .45 * s + .2 * abs(u) ** 6);
+        for (const s of [-1, 1]) {
+          add(g, 7, 30, (u, v) => { const f = v * TAU, k = (1 - cos(f)) / 2, w = .115 * (.35 + .65 * k ** .5); return at([s * (.04 + .52 * k ** .9), .17 * sin(f) * (.45 + .55 * k) + .13 * k - .05 * k * k + u * w * .72, .03 + .12 * k * (1 - k) - u * w * .7 + .03 * sin(f)]); }, (u, v) => sh(u, .5 + .5 * cos(v * 11)), 0);
+          add(g, 6, 22, (u, v) => { const w = .085 * (.55 + .45 * ss(0, .3, v)); return at([s * (.03 + .32 * v ** 1.1 + .03 * sin(v * 7)) + u * w, -.03 - (s > 0 ? .55 : .62) * v, .02 + .06 * ss(0, .55, v) + .03 * sin(v * 9 + s) + u * .03]); }, (u, v) => sh(u, .5 + .5 * sin(v * 9 + s + 1)), 0);
+        }
+        add(g, 12, 8, (u, v) => { const a = u * PI, b = (v - .5) * PI; return at([.085 * cos(b) * sin(a), .095 * sin(b), .03 + .06 * cos(b) * cos(a)]); }, () => sh(0, .4), 0);
+      };
+      for (let i = 0; i < nb; i++) {
+        const g = 'm' + i, col = i % 2 ? tone(W1, bc, .08) : bc;
+        late.add(g);
+        if (i % 2 === 0 || !heads.length) { // on the paper edge, left and right of the front (not on the handle)
+          const k = i >> 1, m = Math.ceil(nb / 2), side = k % 2 ? 1 : -1, j = k >> 1, mm = Math.ceil(m / 2);
+          const a = side * (.45 + .85 * (j + .5) / mm) + S(-.06, .06), y = RIM(a) * mix(.86, .92, RND) - .05;
+          const R = RAD(y) + .03, c = [sin(a) * R, y, cos(a) * R];
+          miniBow(g, c, norm([sin(a), .12, cos(a) + .5]), S(.40, .48), col, S(-.35, .35));
+        } else { // tucked between flowers, at the edge of a front flower
+          const h = heads[(i * 5) % heads.length], q = S(0, TAU), c = [h.c[0] + cos(q) * h.R * .85, h.c[1] + sin(q) * h.R * .7, h.c[2] + h.R * .45];
+          miniBow(g, c, norm([c[0] * .4, .15, 1]), S(.32, .38), col, S(-.5, .5));
+        }
+      }
+    }
+    // Pearls scattered over the flowers (recipe.pearls)
+    if (rec.pearls) { late.add('pl'); for (let i = 0; i < 46; i++) { const h = heads[i % max(1, heads.length)]; if (!h) break; const q = S(0, TAU), d = h.R * S(.75, 1.05); dot('pl', [h.c[0] + cos(q) * d, h.c[1] + sin(q) * d * .8, h.c[2] + h.R * S(.2, .5)], S(.016, .026), tone(rgb('#fffaf2'), rgb('#f3e3d6'), S(0, .6))); } }
+
     // โบว์
     const sat = (u, s) => tone(C.rose, C.blush, .40 + .45 * s + .2 * abs(u) ** 6), fr = .32;
     add('bow', 80, 8, (u, v) => { const a = u * PI, y = (v - .5) * .17, R = .235 + .012 * sin(v * PI); return [sin(a) * R, y + .012 * sin(a * 3), cos(a) * R]; }, (u, v) => sat(v * 2 - 1, .1), 0);

@@ -258,6 +258,7 @@ export function BouquetMaker({ value, onChange }: { value: FormBouquet | null; o
   );
 }
 
+const BOW_COUNTS: [number, string][] = [[0, "ບໍ່ມີໂບ"], [4, "🎀 4"], [8, "🎀 8"], [12, "🎀 12"]];
 const SHAPES: [number, string][] = [[0, "🔺 ແຫຼມສູງ"], [0.5, "ກາງ"], [1, "⚪ ກົມ"]];
 
 /** Shape, paper / ribbon / leaf colours, each flower's colour + type, and which fillers to add. */
@@ -373,6 +374,26 @@ function RecipeEditor({ rec, onChange, focus, onFocus }: { rec: Recipe; onChange
             </button>
           ))}
         </div>
+      </div>
+
+      <div className="flex flex-col gap-1.5">
+        <span className="label">ໂບນ້ອຍຮອບຊໍ່ / ອັນຕົກແຕ່ງ</span>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {BOW_COUNTS.map(([n, label]) => (
+            <button key={n} type="button" aria-pressed={rec.bows === n} onClick={() => set({ bows: n })} className={`rounded-full px-3 py-1.5 text-xs font-semibold ring-1 ${rec.bows === n ? "bg-adm text-white ring-adm" : "bg-white text-adm-ink ring-adm-line"}`}>
+              {label}
+            </button>
+          ))}
+          {rec.bows > 0 && (
+            <label className="flex items-center gap-1.5 text-xs">
+              <input type="color" aria-label="ສີໂບນ້ອຍ" value={rec.bowColor} onChange={(e) => set({ bowColor: e.target.value })} className="size-8 cursor-pointer rounded-lg border border-adm-line bg-white p-0.5" />
+              ສີໂບ (ສະຫຼັບກັບສີຂາວ)
+            </label>
+          )}
+        </div>
+        <button type="button" aria-pressed={rec.pearls} onClick={() => set({ pearls: !rec.pearls })} className={`self-start rounded-full px-3 py-1.5 text-xs font-semibold ring-1 ${rec.pearls ? "bg-adm text-white ring-adm" : "bg-white text-adm-ink ring-adm-line"}`}>
+          ⚪ ໄຂ່ມຸກ
+        </button>
       </div>
     </div>
   );
