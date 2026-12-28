@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { BouquetDef } from "@/lib/bouquet";
 import { BouquetScene } from "./BouquetScene";
 import { Decorations } from "./Decorations";
@@ -11,8 +11,9 @@ const FUR_LIGHT = "#f1d6bd";
 const INK = "#3a241c";
 const LINE = "#7a4e33"; // soft outline: keeps the arms readable over the tummy and the paper
 const OUT = { stroke: LINE, strokeWidth: 2.5 } as const;
-const ARM_L = "M44 156 C31 170 29 196 31 218 Q34 242 80 242";
-const ARM_R = "M156 156 C169 170 171 196 169 218 Q166 242 120 242";
+// Arms: from the shoulders (behind the bouquet) down the sides, round elbow, hands meeting at the bow.
+const ARM_L = "M52 150 C30 172 24 214 38 236 Q52 252 82 246";
+const ARM_R = "M148 150 C170 172 176 214 162 236 Q148 252 118 246";
 
 // run  = dashes in from the left, straight past the middle and off the other side
 // walk = waddles back in from the right to the middle (looking back over at it)
@@ -48,6 +49,7 @@ export function BearDelivery({ src, def, onAccept }: { src: string | HTMLCanvasE
   const leg = stage === "run" ? "animate-bear-leg" : stage === "walk" ? "animate-bear-leg animate-bear-leg-slow" : "";
   // Pupils glance left (back at the middle it ran past) while walking back.
   const look = stage === "walk" ? -3 : 0;
+  const clip = `bear${useId().replace(/[^a-zA-Z0-9]/g, "")}`; // unique per bear (the admin preview and the card can both be on screen)
 
   return (
     <div className="flex flex-col items-center gap-4" onClick={() => setStage("here")}>
@@ -74,6 +76,7 @@ export function BearDelivery({ src, def, onAccept }: { src: string | HTMLCanvasE
                 <ellipse cx="123" cy="282" rx="9" ry="5.5" fill={FUR_LIGHT} />
               </g>
               <ellipse cx="100" cy="190" rx="54" ry="60" fill={FUR} {...OUT} />
+              {[ARM_L, ARM_R].map((d) => <Arm key={d} d={d} />)}
               <circle cx="58" cy="34" r="17" fill={FUR} {...OUT} />
               <circle cx="142" cy="34" r="17" fill={FUR} {...OUT} />
               <circle cx="58" cy="34" r="9" fill="#e7a9a0" />
@@ -105,16 +108,19 @@ export function BearDelivery({ src, def, onAccept }: { src: string | HTMLCanvasE
               {def.deco && <Decorations items={def.deco} />}
             </BouquetScene>
 
-            {/* arms (outlined) come down the sides of the bouquet, nearly straight, paws meeting at the bow */}
+            {/* only the hands cross in front of the bouquet's neck; the rest of the arm stays behind the paper
+                (clipped, so there is no seam where the two layers meet) */}
             <svg viewBox="0 0 200 300" className="pointer-events-none absolute inset-0 size-full" aria-hidden>
-              {[ARM_L, ARM_R].map((d) => (
-                <g key={d}>
-                  <path d={d} fill="none" stroke={LINE} strokeWidth="18" strokeLinecap="round" />
-                  <path d={d} fill="none" stroke={FUR} strokeWidth="13" strokeLinecap="round" />
-                </g>
-              ))}
-              <ellipse cx="84" cy="242" rx="10" ry="9" fill={FUR_DARK} {...OUT} />
-              <ellipse cx="116" cy="242" rx="10" ry="9" fill={FUR_DARK} {...OUT} />
+              <defs>
+                <clipPath id={clip}>
+                  <rect x="66" y="200" width="68" height="80" />
+                </clipPath>
+              </defs>
+              <g clipPath={`url(#${clip})`}>
+                {[ARM_L, ARM_R].map((d) => <Arm key={d} d={d} />)}
+              </g>
+              <ellipse cx="84" cy="246" rx="10" ry="9" fill={FUR_DARK} {...OUT} />
+              <ellipse cx="116" cy="246" rx="10" ry="9" fill={FUR_DARK} {...OUT} />
             </svg>
           </div>
         </div>
@@ -135,5 +141,15 @@ export function BearDelivery({ src, def, onAccept }: { src: string | HTMLCanvasE
         )}
       </div>
     </div>
+  );
+}
+
+/** One outlined arm (dark stroke under a fur-coloured one). */
+function Arm({ d }: { d: string }) {
+  return (
+    <>
+      <path d={d} fill="none" stroke={LINE} strokeWidth="18" strokeLinecap="round" />
+      <path d={d} fill="none" stroke={FUR} strokeWidth="13" strokeLinecap="round" />
+    </>
   );
 }
