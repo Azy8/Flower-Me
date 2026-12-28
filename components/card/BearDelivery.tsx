@@ -61,21 +61,21 @@ export function BearDelivery({ src, def, onAccept }: { src: string | HTMLCanvasE
         }}
       >
         <div className={body}>
-          <div role="img" aria-label="ໝີນ້ອຍອຸ້ມຊໍ່ດອກໄມ້ມາສົ່ງ" className="relative aspect-[200/300] w-[min(62vw,280px)]">
+          <div role="img" aria-label="ໝີນ້ອຍອຸ້ມຊໍ່ດອກໄມ້ມາສົ່ງ" className="relative aspect-[200/284] w-[min(62vw,280px)]">
             {/* chibi bear behind the bouquet: big round head, round tummy, legs showing below */}
-            <svg viewBox="0 0 200 300" className="pointer-events-none absolute inset-0 size-full" aria-hidden>
-              <ellipse cx="100" cy="292" rx="46" ry="5" fill="#6b4a63" opacity=".15" />
+            <svg viewBox="0 0 200 284" className="pointer-events-none absolute inset-0 size-full" aria-hidden>
+              <ellipse cx="100" cy="275" rx="46" ry="5" fill="#6b4a63" opacity=".15" />
               <g className={leg}>
-                <rect x="64" y="236" width="28" height="42" rx="14" fill={FUR} {...OUT} />
-                <ellipse cx="77" cy="280" rx="18" ry="11" fill={FUR_DARK} {...OUT} />
-                <ellipse cx="77" cy="282" rx="9" ry="5.5" fill={FUR_LIGHT} />
+                <rect x="64" y="214" width="28" height="46" rx="14" fill={FUR} {...OUT} />
+                <ellipse cx="77" cy="262" rx="18" ry="11" fill={FUR_DARK} {...OUT} />
+                <ellipse cx="77" cy="264" rx="9" ry="5.5" fill={FUR_LIGHT} />
               </g>
               <g className={`${leg} animate-bear-leg-alt`}>
-                <rect x="108" y="236" width="28" height="42" rx="14" fill={FUR} {...OUT} />
-                <ellipse cx="123" cy="280" rx="18" ry="11" fill={FUR_DARK} {...OUT} />
-                <ellipse cx="123" cy="282" rx="9" ry="5.5" fill={FUR_LIGHT} />
+                <rect x="108" y="214" width="28" height="46" rx="14" fill={FUR} {...OUT} />
+                <ellipse cx="123" cy="262" rx="18" ry="11" fill={FUR_DARK} {...OUT} />
+                <ellipse cx="123" cy="264" rx="9" ry="5.5" fill={FUR_LIGHT} />
               </g>
-              <ellipse cx="100" cy="190" rx="54" ry="60" fill={FUR} {...OUT} />
+              <ellipse cx="100" cy="178" rx="54" ry="50" fill={FUR} {...OUT} />
               {[ARM_L, ARM_R].map((d) => <Arm key={d} d={d} />)}
               <circle cx="58" cy="34" r="17" fill={FUR} {...OUT} />
               <circle cx="142" cy="34" r="17" fill={FUR} {...OUT} />
@@ -104,13 +104,13 @@ export function BearDelivery({ src, def, onAccept }: { src: string | HTMLCanvasE
             </svg>
 
             {/* the real bouquet, hugged in front of the tummy */}
-            <BouquetScene src={src} def={def} still className="pointer-events-none absolute left-1/2 top-[15%] h-[78%] -translate-x-1/2">
+            <BouquetScene src={src} def={def} still className="pointer-events-none absolute left-1/2 top-[15.8%] h-[74%] -translate-x-1/2">
               {def.deco && <Decorations items={def.deco} />}
             </BouquetScene>
 
             {/* only the hands cross in front of the bouquet's neck; the rest of the arm stays behind the paper
                 (clipped, so there is no seam where the two layers meet) */}
-            <svg viewBox="0 0 200 300" className="pointer-events-none absolute inset-0 size-full" aria-hidden>
+            <svg viewBox="0 0 200 284" className="pointer-events-none absolute inset-0 size-full" aria-hidden>
               <defs>
                 <clipPath id={clip}>
                   <rect x="66" y="180" width="68" height="80" />
