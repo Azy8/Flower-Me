@@ -26,7 +26,9 @@ export const metadata: Metadata = {
   title: "ຮ້ານດອກໄມ້",
   description: "ເບິ່ງແບບຊໍ່ດອກໄມ້ ກະຕ່າ ແລະ ພວງມາລາຂອງຮ້ານ ແລ້ວທັກຮ້ານເພື່ອສັ່ງໄດ້ເລີຍ",
   // Default tab icon. Declared here (not app/favicon.ico) so a shop logo in app/s/[slug]/layout.tsx replaces it.
-  icons: { icon: "/favicon.ico" },
+  icons: { icon: "/favicon.ico", apple: "/icons/apple-touch-icon.png" },
+  // iPhone "Add to Home Screen": opens full screen with this name under the icon (see app/manifest.ts).
+  appleWebApp: { capable: true, title: "Whose Flower", statusBarStyle: "default" },
 };
 
 export const viewport: Viewport = { themeColor: "#c23659", viewportFit: "cover" };
